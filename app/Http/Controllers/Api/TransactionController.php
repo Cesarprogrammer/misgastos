@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\LoanPayment;
+use App\Models\Transaction;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class TransactionController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = $this->filtered($request)
+            ->with(['category:id,name,color,icon', 'account:id,name', 'toAccount:id,name', 'creditCard:id,name,last_four', 'loan:id,name'])
+            ->orderByDesc('date')->orderByDesc('id');
+
+        $totals = (clone $this->filtered($request))->selectRaw("
+            SUM(CASE WHEN type = 'ingreso' THEN amount ELSE 0 END) AS ingresos,
+            SUM(CASE WHEN type = 'gasto' THEN amount ELSE 0 END) AS gastos
+        ")->first();
+
+        $page = $query->paginate(min((int) $request->input('per_page', 25), 200));
+
+        return response()->json($page->toArray() + [
+            'totals' => [
+                'ingresos' => (float) $totals->ingresos,
+                'gastos' => (float) $totals->gastos,
+            ],
+        ]);
+    }
+
+    /** Exporta los movimientos filtrados a CSV (abre en Excel). */
+    public function export(Request $request)
+    {
+        $rows = $this->filtered($request)
+            ->with(['category:id,name', 'account:id,name', 'toAccount:id,name', 'creditCard:id,name'])
+            ->orderBy('date')->get();
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // BOM para acentos en Excel
+            fputcsv($out, ['Fecha', 'Tipo', 'Descripción', 'Categoría', 'Cuenta', 'Cuenta destino', 'Tarjeta', 'Monto', 'Notas']);
+            foreach ($rows as $t) {
+                fputcsv($out, [
+                    $t->date->format('Y-m-d'), $t->type, $t->description, $t->category?->name,
+                    $t->account?->name, $t->toAccount?->name, $t->creditCard?->name, $t->amount, $t->notes,
+                ]);
+            }
+            fclose($out);
+        }, 'movimientos.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function store(Request $request)
+    {
+        $tx = $request->user()->transactions()->create($this->validated($request));
+        return response()->json($tx->load(['category', 'account', 'toAccount', 'creditCard']), 201);
+    }
+
+    public function update(Request $request, Transaction $transaction)
+    {
+        $this->authorizeOwner($transaction);
+        $transaction->update($this->validated($request));
+        return $transaction->load(['category', 'account', 'toAccount', 'creditCard']);
+    }
+
+    public function destroy(Transaction $transaction)
+    {
+        $this->authorizeOwner($transaction);
+
+        // Si es el pago de un préstamo, la cuota vuelve a quedar pendiente.
+        $loanPayment = LoanPayment::where('transaction_id', $transaction->id)->first();
+        if ($loanPayment?->kind === 'abono') {
+            return response()->json(['message' => 'Este movimiento es un abono a capital que ya recalculó la tabla del préstamo; no se puede eliminar.'], 422);
+        }
+        DB::transaction(function () use ($transaction, $loanPayment) {
+            $loanPayment?->update(['paid_at' => null, 'transaction_id' => null]);
+            $transaction->delete();
+        });
+        return response()->noContent();
+    }
+
+    private function filtered(Request $request)
+    {
+        return $request->user()->transactions()
+            ->when($request->filled('type'), fn ($q) => $q->where('type', $request->type))
+            ->when($request->filled('from'), fn ($q) => $q->where('date', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->where('date', '<=', $request->to))
+            ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $request->category_id))
+            ->when($request->filled('credit_card_id'), fn ($q) => $q->where('credit_card_id', $request->credit_card_id))
+            ->when($request->filled('account_id'), fn ($q) => $q->where(fn ($w) => $w
+                ->where('account_id', $request->account_id)->orWhere('to_account_id', $request->account_id)))
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w
+                ->where('description', 'like', '%'.$request->search.'%')
+                ->orWhere('notes', 'like', '%'.$request->search.'%')));
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'type' => ['required', Rule::in(Transaction::TYPES)],
+            'amount' => 'required|numeric|gt:0',
+            'date' => 'required|date',
+            'description' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:2000',
+            'category_id' => ['nullable', $this->ownedExists('categories')],
+            'account_id' => ['nullable', $this->ownedExists('accounts')],
+            'to_account_id' => ['nullable', 'different:account_id', $this->ownedExists('accounts')],
+            'credit_card_id' => ['nullable', $this->ownedExists('credit_cards')],
+        ]);
+
+        // Reglas según el tipo de movimiento; se limpian los campos que no aplican.
+        $errors = [];
+        switch ($data['type']) {
+            case 'ingreso':
+                if (empty($data['account_id'])) $errors['account_id'] = 'Selecciona la cuenta que recibe el ingreso.';
+                $data['to_account_id'] = $data['credit_card_id'] = null;
+                break;
+            case 'gasto':
+                if (empty($data['account_id']) === empty($data['credit_card_id'])) {
+                    $errors['account_id'] = 'Indica si pagaste con una cuenta o con una tarjeta de crédito (solo una).';
+                }
+                $data['to_account_id'] = null;
+                break;
+            case 'transferencia':
+                if (empty($data['account_id']) || empty($data['to_account_id'])) {
+                    $errors['to_account_id'] = 'Selecciona la cuenta origen y la cuenta destino.';
+                }
+                $data['credit_card_id'] = $data['category_id'] = null;
+                break;
+            case 'prestamo': // dinero recibido de un préstamo (no es ingreso)
+                if (empty($data['account_id'])) $errors['account_id'] = 'Selecciona la cuenta donde recibiste el préstamo.';
+                $data['to_account_id'] = $data['credit_card_id'] = $data['category_id'] = null;
+                break;
+            case 'pago_tarjeta':
+                if (empty($data['account_id']) || empty($data['credit_card_id'])) {
+                    $errors['credit_card_id'] = 'Selecciona la cuenta de donde pagas y la tarjeta.';
+                }
+                $data['to_account_id'] = $data['category_id'] = null;
+                break;
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $data;
+    }
+}
