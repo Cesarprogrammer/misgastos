@@ -90,6 +90,7 @@ class RecurringPaymentController extends Controller
             'frequency' => ['required', Rule::in(RecurringPayment::FREQUENCIES)],
             'next_date' => 'required|date',
             'is_active' => 'boolean',
+            'remind_days' => 'sometimes|required|integer|min:0|max:60',
         ]);
     }
 }

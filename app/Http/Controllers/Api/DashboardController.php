@@ -98,7 +98,7 @@ class DashboardController extends Controller
         }
         $user->recurringPayments()->where('is_active', true)->where('next_date', '<=', $limit->toDateString())->get()
             ->each(fn ($r) => $upcoming->push(['type' => 'recurrente', 'name' => $r->name, 'date' => $r->next_date->toDateString(),
-                'amount' => $r->amount, 'color' => '#5E35B1', 'icon' => 'mdi-calendar-sync', 'id' => $r->id]));
+                'amount' => $r->amount, 'color' => '#5E35B1', 'icon' => 'mdi-calendar-sync', 'id' => $r->id, 'remind_days' => $r->remind_days]));
         foreach ($loans as ['loan' => $l]) {
             $l->payments->whereNull('paid_at')->filter(fn ($p) => $p->due_date->lte($limit))
                 ->each(fn ($p) => $upcoming->push(['type' => 'prestamo', 'name' => "Préstamo {$l->name}".($p->number ? " ({$p->number})" : ''),

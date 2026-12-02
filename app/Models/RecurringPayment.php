@@ -9,12 +9,13 @@ class RecurringPayment extends Model
 {
     public const FREQUENCIES = ['semanal', 'quincenal', 'mensual', 'bimestral', 'anual'];
 
-    protected $fillable = ['name', 'amount', 'category_id', 'account_id', 'credit_card_id', 'frequency', 'next_date', 'is_active'];
+    protected $fillable = ['name', 'amount', 'category_id', 'account_id', 'credit_card_id', 'frequency', 'next_date', 'is_active', 'remind_days'];
 
     protected $casts = [
         'amount' => 'float',
         'next_date' => 'date:Y-m-d',
         'is_active' => 'boolean',
+        'remind_days' => 'integer',
     ];
 
     public function category() { return $this->belongsTo(Category::class); }

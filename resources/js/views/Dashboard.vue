@@ -94,7 +94,7 @@
                   <v-avatar :color="u.color" variant="tonal" size="38"><v-icon :icon="u.icon" size="18" /></v-avatar>
                 </template>
                 <v-list-item-title>{{ u.name }}</v-list-item-title>
-                <v-list-item-subtitle>{{ date(u.date) }} · <span :class="dueClass(u.date)">{{ dueText(u.date) }}</span></v-list-item-subtitle>
+                <v-list-item-subtitle>{{ date(u.date) }} · <span :class="dueClass(u.date, u.remind_days ?? 7)">{{ dueText(u.date) }}</span></v-list-item-subtitle>
                 <template #append><span class="money font-weight-medium">{{ money(u.amount) }}</span></template>
               </v-list-item>
             </v-list>
@@ -234,7 +234,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import ChartView from '@/components/ChartView.vue';
 import TransactionList from '@/components/TransactionList.vue';
-import { currentMonth, date, daysUntil, money, monthLabel, shortDate } from '@/utils/format';
+import { currentMonth, date, daysUntil, dueStatus, money, monthLabel, shortDate } from '@/utils/format';
 
 const auth = useAuthStore();
 const ui = useUiStore();
@@ -284,9 +284,9 @@ function dueText(s) {
   const n = daysUntil(s);
   return n < 0 ? `vencido hace ${-n} días` : n === 0 ? 'vence hoy' : `en ${n} días`;
 }
-function dueClass(s) {
-  const n = daysUntil(s);
-  return n <= 3 ? 'text-error font-weight-medium' : n <= 7 ? 'text-warning' : '';
+function dueClass(s, remindDays = 7) {
+  const st = dueStatus(s, remindDays);
+  return st.level >= 2 ? 'text-error font-weight-bold' : st.level === 1 ? 'text-warning font-weight-medium' : '';
 }
 
 async function load() {

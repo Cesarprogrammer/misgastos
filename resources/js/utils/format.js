@@ -34,6 +34,21 @@ export const daysUntil = (s) => {
     return Math.round((parseDate(s) - t) / 86400000);
 };
 
+/**
+ * Semáforo de un pago según los días que faltan y con cuánta anticipación se quiere el aviso.
+ * level: 0 al corriente · 1 por vencer · 2 vence hoy · 3 vencido.
+ */
+export const dueStatus = (s, remindDays = 5) => {
+    const n = daysUntil(s);
+    if (n < 0) return { n, level: 3, color: 'error', icon: 'mdi-alert-circle', label: `Vencido hace ${-n} ${-n === 1 ? 'día' : 'días'}` };
+    if (n === 0) return { n, level: 2, color: 'error', icon: 'mdi-alert', label: 'Vence hoy' };
+    if (n <= remindDays) return { n, level: 1, color: 'warning', icon: 'mdi-clock-alert-outline', label: n === 1 ? 'Vence mañana' : `Vence en ${n} días` };
+    return { n, level: 0, color: 'success', icon: 'mdi-check-circle-outline', label: `En ${n} días` };
+};
+
+/** Duración aproximada en días de cada frecuencia de pago fijo (para la barra de avance del periodo). */
+export const PERIOD_DAYS = { semanal: 7, quincenal: 15, mensual: 30, bimestral: 61, anual: 365 };
+
 export const TYPE_INFO = {
     ingreso: { label: 'Ingreso', color: 'income', icon: 'mdi-arrow-down-bold-circle', sign: '+' },
     gasto: { label: 'Gasto', color: 'expense', icon: 'mdi-arrow-up-bold-circle', sign: '−' },

@@ -11,7 +11,13 @@
     <v-list nav density="comfortable" color="primary">
       <template v-for="item in menu" :key="item.title || item.header">
         <v-list-subheader v-if="item.header && (!rail || mobile)">{{ item.header }}</v-list-subheader>
-        <v-list-item v-else-if="!item.header" :to="item.to" :prepend-icon="item.icon" :title="item.title" :exact="item.exact" rounded="lg" />
+        <v-list-item v-else-if="!item.header" :to="item.to" :title="item.title" :exact="item.exact" rounded="lg">
+          <template #prepend>
+            <v-badge v-if="item.to === '/pagos-fijos' && reminders.due.length" :content="reminders.due.length"
+              :color="reminders.overdueCount ? 'error' : 'warning'"><v-icon :icon="item.icon" /></v-badge>
+            <v-icon v-else :icon="item.icon" />
+          </template>
+        </v-list-item>
       </template>
     </v-list>
   </v-navigation-drawer>
@@ -22,6 +28,28 @@
     <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" class="mr-2 d-none d-sm-flex" @click="ui.openTransaction()">
       Nuevo movimiento
     </v-btn>
+    <v-menu max-width="380">
+      <template #activator="{ props }">
+        <v-btn v-bind="props" icon variant="text" title="Avisos de pagos">
+          <v-badge v-if="reminders.due.length" :content="reminders.due.length" :color="reminders.overdueCount ? 'error' : 'warning'">
+            <v-icon icon="mdi-bell-ring" />
+          </v-badge>
+          <v-icon v-else icon="mdi-bell-outline" />
+        </v-btn>
+      </template>
+      <v-card min-width="300">
+        <v-card-title class="text-body-1 font-weight-medium">Pagos por atender</v-card-title>
+        <v-list v-if="reminders.due.length" density="compact" class="py-0">
+          <v-list-item v-for="r in reminders.due" :key="r.id" to="/pagos-fijos" :style="{ borderLeft: `4px solid rgb(var(--v-theme-${r.status.color}))` }">
+            <template #prepend><v-icon :icon="r.status.icon" :color="r.status.color" /></template>
+            <v-list-item-title>{{ r.name }}</v-list-item-title>
+            <v-list-item-subtitle :class="`text-${r.status.color}`">{{ r.status.label }}</v-list-item-subtitle>
+            <template #append><span class="money text-body-2">{{ money(r.amount) }}</span></template>
+          </v-list-item>
+        </v-list>
+        <div v-else class="pa-4 text-body-2 text-medium-emphasis">Todo al corriente 🎉</div>
+      </v-card>
+    </v-menu>
     <v-btn :icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" variant="text" title="Cambiar tema" @click="toggleTheme" />
     <v-menu>
       <template #activator="{ props }">
@@ -53,12 +81,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useDisplay, useTheme } from 'vuetify';
 import { useAuthStore } from '@/stores/auth';
 import { useCatalogStore } from '@/stores/catalogs';
 import { useUiStore } from '@/stores/ui';
+import { useReminderStore } from '@/stores/reminders';
+import { money } from '@/utils/format';
 import TransactionDialog from '@/components/TransactionDialog.vue';
 
 const route = useRoute();
@@ -66,6 +96,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const catalogs = useCatalogStore();
 const ui = useUiStore();
+const reminders = useReminderStore();
 const theme = useTheme();
 const { mobile } = useDisplay();
 
@@ -102,7 +133,10 @@ async function logout() {
   router.push('/login');
 }
 
+watch(() => ui.version, () => reminders.load());
+
 onMounted(async () => {
+  reminders.load();
   try {
     await Promise.all([auth.user ? null : auth.fetchUser(), catalogs.load()]);
   } finally {
