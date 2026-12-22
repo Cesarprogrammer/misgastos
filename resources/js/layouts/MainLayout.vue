@@ -113,6 +113,7 @@ const menu = [
   { title: 'Compras a meses', icon: 'mdi-calendar-clock', to: '/meses' },
   { title: 'Préstamos', icon: 'mdi-hand-coin', to: '/prestamos' },
   { title: 'Pagos fijos', icon: 'mdi-calendar-sync', to: '/pagos-fijos' },
+  { title: 'Mi auto', icon: 'mdi-car-side', to: '/autos' },
   { header: 'Planeación' },
   { title: 'Presupuestos', icon: 'mdi-chart-donut', to: '/presupuestos' },
   { title: 'Metas de ahorro', icon: 'mdi-piggy-bank', to: '/metas' },

@@ -98,6 +98,26 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <v-dialog v-model="payDialog" max-width="420">
+      <v-card>
+        <v-card-title class="pt-4 px-6">Pagar {{ payForm.name }}</v-card-title>
+        <v-card-text class="px-6">
+          <p class="text-body-2 text-medium-emphasis mb-4">
+            Escribe lo que realmente pagaste. Se registrará como gasto y se programará el siguiente pago.
+          </p>
+          <v-text-field v-model.number="payForm.amount" type="number" label="Monto pagado" prefix="$" autofocus
+            :hint="`Monto guardado: ${money(payForm.saved)}`" persistent-hint :error-messages="payErrors.amount" />
+          <v-text-field v-model="payForm.date" type="date" label="Fecha del pago" class="mt-2" :error-messages="payErrors.date" />
+          <v-checkbox v-if="payForm.amount && payForm.amount !== payForm.saved" v-model="payForm.update_amount" color="primary" hide-details
+            label="Usar este monto como aproximado para el próximo pago" />
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <v-spacer /><v-btn variant="text" @click="payDialog = false">Cancelar</v-btn>
+          <v-btn color="primary" variant="flat" :loading="paying" @click="confirmPay">Registrar pago</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -112,6 +132,10 @@ const catalogs = useCatalogStore();
 const ui = useUiStore();
 const items = ref([]);
 const dialog = ref(false);
+const payDialog = ref(false);
+const paying = ref(false);
+const payForm = ref({});
+const payErrors = ref({});
 const saving = ref(false);
 const errors = ref({});
 const form = ref({});
@@ -191,14 +215,27 @@ async function pay(r) {
     toast('Edita el pago y elige con qué cuenta o tarjeta se paga', 'warning');
     return edit(r);
   }
-  if (!(await ui.ask(`¿Registrar pago de ${r.name}?`, `Se registrará un gasto de ${money(r.amount)} con fecha de hoy y se programará el siguiente.`, 'primary'))) return;
+  payErrors.value = {};
+  payForm.value = { id: r.id, name: r.name, amount: r.amount, saved: r.amount, date: today(), update_amount: false };
+  payDialog.value = true;
+}
+
+async function confirmPay() {
+  const f = payForm.value;
+  paying.value = true;
   try {
-    await api.post(`/recurring-payments/${r.id}/pay`);
+    await api.post(`/recurring-payments/${f.id}/pay`, {
+      amount: f.amount, date: f.date, update_amount: f.update_amount && f.amount !== f.saved,
+    });
+    payDialog.value = false;
     toast('Pago registrado');
     await catalogs.refresh();
     ui.changed();
   } catch (e) {
+    payErrors.value = fieldErrors(e);
     toast(errorMessage(e), 'error');
+  } finally {
+    paying.value = false;
   }
 }
 

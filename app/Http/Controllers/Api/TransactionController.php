@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
+use App\Models\CreditCard;
 use App\Models\LoanPayment;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +65,26 @@ class TransactionController extends Controller
     public function update(Request $request, Transaction $transaction)
     {
         $this->authorizeOwner($transaction);
-        $transaction->update($this->validated($request));
+        $data = $this->validated($request, $transaction);
+
+        // Los movimientos generados por un préstamo están amarrados a su tabla de amortización:
+        // aquí solo se puede cambiar fecha, descripción, notas y categoría. Lo demás se cambia desde Préstamos.
+        if ($transaction->loan_id) {
+            $locked = ['type', 'amount', 'account_id', 'to_account_id', 'credit_card_id'];
+            foreach ($locked as $field) {
+                $old = $transaction->{$field};
+                $new = $data[$field] ?? null;
+                $changed = $field === 'amount' ? round((float) $old, 2) !== round((float) $new, 2) : (string) $old !== (string) $new;
+                if ($changed) {
+                    throw ValidationException::withMessages([
+                        $field === 'type' ? 'type' : ($field === 'amount' ? 'amount' : 'account_id') =>
+                            'Este movimiento pertenece a un préstamo: el tipo, monto y cuenta se cambian desde Préstamos (deshaciendo el pago o editando el préstamo).',
+                    ]);
+                }
+            }
+        }
+
+        $transaction->update($data);
         return $transaction->load(['category', 'account', 'toAccount', 'creditCard']);
     }
 
@@ -78,6 +99,10 @@ class TransactionController extends Controller
         }
         DB::transaction(function () use ($transaction, $loanPayment) {
             $loanPayment?->update(['paid_at' => null, 'transaction_id' => null]);
+            // Si venía de Mi auto (servicio, gasolina o documento), el registro del auto se conserva sin el gasto ligado.
+            foreach (['vehicle_services', 'vehicle_fuel_logs', 'vehicle_documents'] as $table) {
+                DB::table($table)->where('transaction_id', $transaction->id)->update(['transaction_id' => null]);
+            }
             $transaction->delete();
         });
         return response()->noContent();
@@ -98,7 +123,7 @@ class TransactionController extends Controller
                 ->orWhere('notes', 'like', '%'.$request->search.'%')));
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Transaction $current = null): array
     {
         $data = $request->validate([
             'type' => ['required', Rule::in(Transaction::TYPES)],
@@ -141,6 +166,18 @@ class TransactionController extends Controller
                 }
                 $data['to_account_id'] = $data['category_id'] = null;
                 break;
+        }
+
+        // No se pueden registrar movimientos nuevos en cuentas o tarjetas desactivadas
+        // (al editar, se permite conservar la que ya tenía).
+        $inactive = fn (string $model, ?int $id, ?int $was) => $id && $id !== $was && ! $model::whereKey($id)->value('is_active');
+        foreach (['account_id', 'to_account_id'] as $field) {
+            if (! isset($errors[$field]) && $inactive(Account::class, $data[$field] ?? null, $current?->{$field})) {
+                $errors[$field] = 'La cuenta seleccionada está desactivada. Actívala en Cuentas para usarla.';
+            }
+        }
+        if ($inactive(CreditCard::class, $data['credit_card_id'] ?? null, $current?->credit_card_id)) {
+            $errors['credit_card_id'] = 'La tarjeta seleccionada está desactivada. Actívala en Tarjetas para usarla.';
         }
 
         if ($errors) {

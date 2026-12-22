@@ -89,13 +89,13 @@
             <div class="stat-label mb-2">Próximos pagos (30 días)</div>
             <v-list class="py-0" bg-color="transparent">
               <v-list-item v-for="u in d.upcoming" :key="u.type + u.id + u.date" class="px-0"
-                :to="u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : '/pagos-fijos'">
+                :to="u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : u.type === 'vehiculo' ? `/autos/${u.id}` : '/pagos-fijos'">
                 <template #prepend>
                   <v-avatar :color="u.color" variant="tonal" size="38"><v-icon :icon="u.icon" size="18" /></v-avatar>
                 </template>
                 <v-list-item-title>{{ u.name }}</v-list-item-title>
                 <v-list-item-subtitle>{{ date(u.date) }} · <span :class="dueClass(u.date, u.remind_days ?? 7)">{{ dueText(u.date) }}</span></v-list-item-subtitle>
-                <template #append><span class="money font-weight-medium">{{ money(u.amount) }}</span></template>
+                <template #append><span v-if="u.amount" class="money font-weight-medium">{{ money(u.amount) }}</span></template>
               </v-list-item>
             </v-list>
             <div v-if="!d.upcoming.length" class="text-medium-emphasis py-6 text-center">Sin pagos próximos</div>

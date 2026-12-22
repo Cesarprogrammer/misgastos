@@ -22,10 +22,16 @@ class DashboardController extends Controller
         $prevEnd = $prevStart->copy()->endOfMonth();
 
         // ---- Patrimonio ----
-        $accounts = $user->accounts()->where('is_active', true)->get()
-            ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'type' => $a->type, 'color' => $a->color, 'icon' => $a->icon, 'balance' => $a->currentBalance()]);
-        $cards = $user->creditCards()->where('is_active', true)->get();
-        $cardSummaries = $cards->map(fn (CreditCard $c) => ['card' => $c, 'summary' => $c->summary()]);
+        // Las cuentas/tarjetas desactivadas siguen contando mientras tengan saldo o deuda;
+        // si no, el patrimonio "mejoraría" solo por desactivarlas.
+        $accounts = $user->accounts()->get()
+            ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'type' => $a->type, 'color' => $a->color, 'icon' => $a->icon,
+                'is_active' => (bool) $a->is_active, 'balance' => $a->currentBalance()])
+            ->filter(fn ($a) => $a['is_active'] || abs($a['balance']) >= 0.01)->values();
+        $cardSummaries = $user->creditCards()->get()
+            ->map(fn (CreditCard $c) => ['card' => $c, 'summary' => $c->summary()])
+            ->filter(fn ($x) => $x['card']->is_active || abs($x['summary']['debt']) >= 0.01)->values();
+        $cards = $cardSummaries->pluck('card');
         $goals = $user->savingsGoals()->with('contributions')->get()->map(fn ($g) => SavingsGoalController::present($g));
 
         $balance = round($accounts->sum('balance'), 2);
@@ -103,6 +109,20 @@ class DashboardController extends Controller
             $l->payments->whereNull('paid_at')->filter(fn ($p) => $p->due_date->lte($limit))
                 ->each(fn ($p) => $upcoming->push(['type' => 'prestamo', 'name' => "Préstamo {$l->name}".($p->number ? " ({$p->number})" : ''),
                     'date' => $p->due_date->toDateString(), 'amount' => $p->amount, 'color' => $l->color, 'icon' => 'mdi-hand-coin', 'id' => $l->id]));
+        }
+        // Mi auto: documentos por vencer (seguro, verificación...) y mantenimientos que tocan en los próximos 30 días.
+        foreach ($user->vehicles()->where('is_active', true)->get() as $v) {
+            $v->loadEverything();
+            foreach ($v->documents->map(fn ($doc) => $doc->present()) as $doc) {
+                if ($doc['expiry_date'] && $doc['expiry_date'] <= $limit->toDateString()) {
+                    $upcoming->push(['type' => 'vehiculo', 'name' => "{$doc['name']} · {$v->name}", 'date' => $doc['expiry_date'],
+                        'amount' => $doc['cost'], 'color' => $v->color, 'icon' => 'mdi-file-certificate', 'id' => $v->id, 'remind_days' => $doc['remind_days']]);
+                }
+            }
+            foreach ($v->maintenancePlan()->whereIn('status', ['vencido', 'proximo']) as $m) {
+                $upcoming->push(['type' => 'vehiculo', 'name' => "{$m['name']} · {$v->name}", 'date' => $m['due_date'] ?? $today->toDateString(),
+                    'amount' => $m['last_cost'], 'color' => $v->color, 'icon' => 'mdi-car-wrench', 'id' => $v->id, 'remind_days' => 15]);
+            }
         }
         $upcoming = $upcoming->sortBy('date')->values();
 

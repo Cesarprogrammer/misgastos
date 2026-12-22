@@ -26,11 +26,25 @@ class RecurringPayment extends Model
     {
         return match ($this->frequency) {
             'semanal' => $date->copy()->addWeek(),
-            'quincenal' => $date->copy()->addDays(15),
+            'quincenal' => self::nextFortnight($date),
             'bimestral' => $date->copy()->addMonthsNoOverflow(2),
             'anual' => $date->copy()->addYearNoOverflow(),
             default => $date->copy()->addMonthNoOverflow(),
         };
+    }
+
+    /**
+     * Siguiente quincena con días fijos (ej. 15 y 30, o 5 y 20), para que no se recorra
+     * como pasaría sumando 15 días. Del día d (1–15) pasa a d+15 del mismo mes (o fin de mes);
+     * del día d (16+) pasa a d−15 del mes siguiente. El fin de febrero se toma como "día 30".
+     */
+    public static function nextFortnight(Carbon $date): Carbon
+    {
+        if ($date->day <= 15) {
+            return CreditCard::dayInMonth($date, $date->day + 15);
+        }
+        $day = $date->month === 2 && $date->day === $date->daysInMonth ? 30 : $date->day;
+        return CreditCard::dayInMonth($date->copy()->startOfMonth()->addMonth(), $day - 15);
     }
 
     /** Equivalente mensual del pago. */

@@ -15,6 +15,7 @@ Sistema para controlar gastos, ingresos, tarjetas de crédito y compras a meses,
 | **Compras a meses** | Meses sin y con intereses (sistema francés + IVA), tabla de amortización, control de mensualidades pagadas, proyección de 12 meses |
 | **Préstamos** | Bancarios, de financiera, de nómina o de familiares; pagos mensuales, quincenales, catorcenales o semanales. Si solo conoces el pago, calcula la tasa real y el costo anual efectivo. Tabla de amortización, registro de pagos desde tus cuentas, alertas de atraso y simulador de **abono a capital** (terminar antes o pagar menos) |
 | **Pagos fijos** | Renta, servicios y suscripciones con recordatorios; "Pagar" registra el gasto y programa el siguiente |
+| **Mi auto** | Varios autos. Plan de mantenimiento (aceite, afinación, filtros, frenos, banda, anticongelante, clima/A-C, suspensión, transmisión, batería…) que avisa por km o por tiempo, lo que llegue primero, con fecha estimada según tu ritmo de manejo. Historial de servicios con varios conceptos por visita y garantía. Gasolina con rendimiento (km/l, método de tanque lleno) y alerta si baja. Llantas por posición: DOT/edad, dibujo en mm, vida útil, rotación, alineación y balanceo. Documentos (seguro, verificación, tenencia, licencia) con aviso de vencimiento. Costo por km y gasto mensual. Cada gasto puede quedar registrado en Movimientos |
 | **Presupuestos** | Límite mensual por categoría, avance, proyección de gasto y sugerencia según tu promedio |
 | **Metas de ahorro** | Metas con fecha objetivo, aportación mensual necesaria y fondo de emergencia |
 | **Reportes** | Por periodo: evolución mensual, categorías, día de la semana, método de pago, mayores gastos |
@@ -58,6 +59,17 @@ php artisan serve --port=8010
 Abre http://127.0.0.1:8010. Usuario demo: **demo@misfinanzas.test** / **demo1234**.
 
 Para desarrollo con recarga en caliente, en otra terminal: `npm run dev`.
+
+## Respaldo
+
+`scripts/backup-db.ps1` respalda la base en `C:\Respaldos\misgastos` (conserva 30 días; bitácora en `respaldo.log`).
+Está programado con la tarea de Windows **"misgastos - respaldo diario"** (21:00; si el equipo estaba apagado, corre al encenderlo).
+
+Para restaurar un respaldo (detén antes `php artisan serve`):
+
+```sql
+RESTORE DATABASE misgastos FROM DISK = 'C:\Respaldos\misgastos\misgastos_AAAA-MM-DD_HHMM.bak' WITH REPLACE;
+```
 
 ## Notas de diseño
 

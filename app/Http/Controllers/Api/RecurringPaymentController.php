@@ -47,6 +47,7 @@ class RecurringPaymentController extends Controller
             'date' => 'nullable|date',
             'account_id' => ['nullable', $this->ownedExists('accounts')],
             'credit_card_id' => ['nullable', $this->ownedExists('credit_cards')],
+            'update_amount' => 'boolean', // guarda el monto pagado como nuevo aproximado (pagos que varían, como la luz)
         ]);
 
         $accountId = $data['account_id'] ?? $recurringPayment->account_id;
@@ -64,6 +65,9 @@ class RecurringPaymentController extends Controller
                 'credit_card_id' => $cardId,
             ]);
             $recurringPayment->next_date = $recurringPayment->advance($recurringPayment->next_date);
+            if (! empty($data['update_amount']) && isset($data['amount'])) {
+                $recurringPayment->amount = $data['amount'];
+            }
             $recurringPayment->save();
         });
 

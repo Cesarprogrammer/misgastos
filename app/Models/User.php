@@ -24,6 +24,7 @@ class User extends Authenticatable
     public function savingsGoals() { return $this->hasMany(SavingsGoal::class); }
     public function recurringPayments() { return $this->hasMany(RecurringPayment::class); }
     public function loans() { return $this->hasMany(Loan::class); }
+    public function vehicles() { return $this->hasMany(Vehicle::class); }
 
     /** Crea las categorías y una cuenta de efectivo iniciales. */
     public function seedDefaults(): void

@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\RecurringPaymentController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SavingsGoalController;
 use App\Http\Controllers\Api\TransactionController;
+use App\Http\Controllers\Api\VehicleController;
+use App\Http\Controllers\Api\VehicleLogController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:10,1')->group(function () {
@@ -56,6 +58,26 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/savings-goals/{savingsGoal}/contributions', [SavingsGoalController::class, 'addContribution']);
     Route::delete('/goal-contributions/{contribution}', [SavingsGoalController::class, 'deleteContribution']);
     Route::apiResource('savings-goals', SavingsGoalController::class)->except('show');
+
+    // Mi auto
+    Route::put('/vehicles/{vehicle}/odometer', [VehicleController::class, 'odometer']);
+    Route::post('/vehicles/{vehicle}/maintenance-items', [VehicleController::class, 'storeItem']);
+    Route::put('/maintenance-items/{item}', [VehicleController::class, 'updateItem']);
+    Route::delete('/maintenance-items/{item}', [VehicleController::class, 'destroyItem']);
+    Route::post('/vehicles/{vehicle}/services', [VehicleLogController::class, 'storeService']);
+    Route::put('/vehicle-services/{service}', [VehicleLogController::class, 'updateService']);
+    Route::delete('/vehicle-services/{service}', [VehicleLogController::class, 'destroyService']);
+    Route::post('/vehicles/{vehicle}/fuel-logs', [VehicleLogController::class, 'storeFuel']);
+    Route::put('/fuel-logs/{log}', [VehicleLogController::class, 'updateFuel']);
+    Route::delete('/fuel-logs/{log}', [VehicleLogController::class, 'destroyFuel']);
+    Route::post('/vehicles/{vehicle}/documents', [VehicleLogController::class, 'storeDocument']);
+    Route::put('/vehicle-documents/{document}', [VehicleLogController::class, 'updateDocument']);
+    Route::delete('/vehicle-documents/{document}', [VehicleLogController::class, 'destroyDocument']);
+    Route::post('/vehicles/{vehicle}/tires', [VehicleLogController::class, 'storeTire']);
+    Route::post('/vehicles/{vehicle}/tires/rotate', [VehicleLogController::class, 'rotateTires']);
+    Route::put('/vehicle-tires/{tire}', [VehicleLogController::class, 'updateTire']);
+    Route::delete('/vehicle-tires/{tire}', [VehicleLogController::class, 'destroyTire']);
+    Route::apiResource('vehicles', VehicleController::class);
 
     Route::post('/recurring-payments/{recurringPayment}/pay', [RecurringPaymentController::class, 'pay']);
     Route::post('/recurring-payments/{recurringPayment}/skip', [RecurringPaymentController::class, 'skip']);

@@ -8,7 +8,12 @@
       </v-card-title>
 
       <v-card-text class="px-6">
-        <v-btn-toggle v-model="form.type" mandatory divided color="primary" variant="outlined" class="mb-5 w-100 d-flex" density="comfortable">
+        <v-alert v-if="fromLoan" density="compact" variant="tonal" color="info" icon="mdi-hand-coin" class="mb-4">
+          Este movimiento pertenece a un préstamo. Aquí solo puedes cambiar fecha, descripción, categoría y notas;
+          el tipo, monto y cuenta se cambian desde <strong>Préstamos</strong>.
+        </v-alert>
+
+        <v-btn-toggle v-model="form.type" mandatory divided color="primary" variant="outlined" class="mb-5 w-100 d-flex" density="comfortable" :disabled="fromLoan">
           <v-btn v-for="(t, key) in manualTypes" :key="key" :value="key" class="flex-grow-1" :prepend-icon="mobile ? undefined : t.icon">
             {{ t.label }}
           </v-btn>
@@ -18,7 +23,7 @@
           <v-row dense>
             <v-col cols="7">
               <v-text-field v-model.number="form.amount" label="Monto" type="number" min="0" step="0.01" prefix="$"
-                :error-messages="errors.amount" autofocus :rules="[(v) => v > 0 || 'Ingresa un monto']" />
+                :error-messages="errors.amount" :autofocus="!fromLoan" :disabled="fromLoan" :rules="[(v) => v > 0 || 'Ingresa un monto']" />
             </v-col>
             <v-col cols="5">
               <v-text-field v-model="form.date" label="Fecha" type="date" :error-messages="errors.date" />
@@ -42,38 +47,38 @@
 
             <!-- Gasto: ¿con qué pagaste? -->
             <v-col v-if="form.type === 'gasto'" cols="12">
-              <v-btn-toggle v-model="payWith" mandatory density="compact" color="primary" variant="tonal" class="mb-3">
+              <v-btn-toggle v-model="payWith" mandatory density="compact" color="primary" variant="tonal" class="mb-3" :disabled="fromLoan">
                 <v-btn value="account" prepend-icon="mdi-bank">Cuenta / efectivo</v-btn>
                 <v-btn value="card" prepend-icon="mdi-credit-card" :disabled="!catalogs.activeCards.length">Tarjeta de crédito</v-btn>
               </v-btn-toggle>
-              <v-select v-if="payWith === 'account'" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id"
+              <v-select :disabled="fromLoan" v-if="payWith === 'account'" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id"
                 label="Cuenta" :error-messages="errors.account_id" />
-              <v-select v-else v-model="form.credit_card_id" :items="cardItems" item-title="label" item-value="id"
+              <v-select :disabled="fromLoan" v-else v-model="form.credit_card_id" :items="cardItems" item-title="label" item-value="id"
                 label="Tarjeta de crédito" :error-messages="errors.account_id || errors.credit_card_id"
                 hint="¿Compra a meses? Regístrala en Compras a meses para generar las mensualidades." persistent-hint />
             </v-col>
 
             <v-col v-if="form.type === 'ingreso'" cols="12">
-              <v-select v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id"
+              <v-select :disabled="fromLoan" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id"
                 label="Cuenta donde entra" :error-messages="errors.account_id" />
             </v-col>
 
             <template v-if="form.type === 'transferencia'">
               <v-col cols="12" sm="6">
-                <v-select v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id" label="Desde" :error-messages="errors.account_id" />
+                <v-select :disabled="fromLoan" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id" label="Desde" :error-messages="errors.account_id" />
               </v-col>
               <v-col cols="12" sm="6">
-                <v-select v-model="form.to_account_id" :items="catalogs.activeAccounts.filter((a) => a.id !== form.account_id)" item-title="name" item-value="id"
+                <v-select :disabled="fromLoan" v-model="form.to_account_id" :items="catalogs.activeAccounts.filter((a) => a.id !== form.account_id)" item-title="name" item-value="id"
                   label="Hacia" :error-messages="errors.to_account_id" />
               </v-col>
             </template>
 
             <template v-if="form.type === 'pago_tarjeta'">
               <v-col cols="12" sm="6">
-                <v-select v-model="form.credit_card_id" :items="cardItems" item-title="label" item-value="id" label="Tarjeta" :error-messages="errors.credit_card_id" />
+                <v-select :disabled="fromLoan" v-model="form.credit_card_id" :items="cardItems" item-title="label" item-value="id" label="Tarjeta" :error-messages="errors.credit_card_id" />
               </v-col>
               <v-col cols="12" sm="6">
-                <v-select v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id" label="Pagas desde" :error-messages="errors.account_id" />
+                <v-select :disabled="fromLoan" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id" label="Pagas desde" :error-messages="errors.account_id" />
               </v-col>
               <v-col v-if="selectedCard" cols="12">
                 <v-alert density="compact" variant="tonal" color="info" icon="mdi-information">
@@ -137,6 +142,7 @@ watch(() => ui.txDialog, (open) => {
   payWith.value = form.value.type === 'gasto' && form.value.credit_card_id ? 'card' : 'account';
 });
 
+const fromLoan = computed(() => !!form.value.loan_id);
 const manualTypes = computed(() => Object.fromEntries(Object.entries(TYPE_INFO).filter(([k, t]) => !t.auto || form.value.type === k)));
 const categoryItems = computed(() => (form.value.type === 'ingreso' ? catalogs.incomeCategories : catalogs.expenseCategories));
 const cardItems = computed(() => catalogs.activeCards.map((c) => ({ ...c, label: c.last_four ? `${c.name} •••• ${c.last_four}` : c.name })));
