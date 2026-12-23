@@ -42,15 +42,16 @@
           <v-table density="compact">
             <thead><tr><th>#</th><th>Vence</th><th class="text-end">Monto</th><th class="text-center">Pagada</th></tr></thead>
             <tbody>
-              <tr v-for="i in plan.installments" :key="i.id" :class="{ 'text-error': !i.paid_at && daysUntil(i.due_date) < 0 }">
+              <tr v-for="i in plan.installments" :key="i.id">
                 <td>{{ i.number }}</td><td>{{ date(i.due_date) }}</td><td class="text-end money">{{ money(i.amount) }}</td>
                 <td class="text-center">
-                  <v-checkbox-btn :model-value="!!i.paid_at" density="compact" color="success" class="d-inline-flex" @update:model-value="toggle(i)" />
+                  <v-checkbox-btn :model-value="!!i.paid_at" density="compact" color="success" class="d-inline-flex"
+                    :disabled="daysUntil(i.due_date) < 0" @update:model-value="toggle(i)" />
                 </td>
               </tr>
             </tbody>
           </v-table>
-          <div class="text-caption text-medium-emphasis mt-2">Marcar una mensualidad es solo para control: registra el pago a la tarjeta en Movimientos → "Pago a tarjeta".</div>
+          <div class="text-caption text-medium-emphasis mt-2">Las mensualidades se marcan solas al pasar su fecha de pago y cuentan como gasto de ese mes. Márcala antes solo si la adelantaste. El dinero sale de tu cuenta cuando registras el pago a la tarjeta en Movimientos → "Pago a tarjeta".</div>
         </v-expansion-panel-text>
       </v-expansion-panel>
     </v-expansion-panels>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Budget;
+use App\Support\InstallmentSpending;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,12 @@ class BudgetController extends Controller
             ->groupBy('category_id')
             ->selectRaw('category_id, SUM(amount) AS total')
             ->pluck('total', 'category_id');
+        // Las mensualidades a meses también consumen el presupuesto de su categoría.
+        foreach (InstallmentSpending::byCategory($user, $start->toDateString(), $end->toDateString()) as $id => $m) {
+            if ($id !== '') {
+                $spent[(int) $id] = (float) ($spent[(int) $id] ?? 0) + $m['total'];
+            }
+        }
 
         // Días transcurridos del mes, para proyectar el gasto.
         $today = Carbon::today();

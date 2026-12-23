@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\CreditCard;
 use App\Models\Installment;
+use App\Support\InstallmentSpending;
+use App\Support\LifeAgenda;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -59,8 +61,9 @@ class DashboardController extends Controller
                          categories.icon, categories.classification, SUM(transactions.amount) AS total")
             ->orderByDesc('total')->get()
             ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'color' => $r->color, 'icon' => $r->icon, 'classification' => $r->classification, 'total' => round((float) $r->total, 2)]);
+        $byCategory = $this->withInstallments($user, $byCategory, $start, $end);
 
-        // Regla 50/30/20 (sobre ingresos del mes). Las mensualidades de MSI cuentan como deuda/ahorro.
+        // Regla 50/30/20 (sobre ingresos del mes). Las mensualidades a meses cuentan en la clasificación de su categoría.
         $rule = ['necesidad' => 0, 'deseo' => 0, 'ahorro' => 0];
         foreach ($byCategory as $c) {
             $rule[$c['classification'] ?? 'deseo'] += $c['total'];
@@ -76,16 +79,18 @@ class DashboardController extends Controller
                 SUM(CASE WHEN type='gasto' THEN amount ELSE 0 END) AS gastos")
             ->groupByRaw('YEAR(date), MONTH(date)')->get()
             ->keyBy(fn ($r) => sprintf('%04d-%02d', $r->y, $r->m));
+        $msiTrend = InstallmentSpending::byMonth($user, $trendStart->toDateString(), $end->toDateString());
         $trend = [];
         for ($d = $trendStart->copy(); $d->lte($start); $d->addMonth()) {
             $k = $d->format('Y-m');
-            $trend[] = ['month' => $k, 'ingresos' => round((float) ($rows[$k]->ingresos ?? 0), 2), 'gastos' => round((float) ($rows[$k]->gastos ?? 0), 2)];
+            $trend[] = ['month' => $k, 'ingresos' => round((float) ($rows[$k]->ingresos ?? 0), 2), 'gastos' => round((float) ($rows[$k]->gastos ?? 0) + ($msiTrend[$k] ?? 0), 2)];
         }
 
         // ---- Fondo de emergencia ----
         $last3 = $user->transactions()->where('type', 'gasto')
             ->whereBetween('date', [$today->copy()->subMonths(3)->startOfMonth()->toDateString(), $today->copy()->subMonth()->endOfMonth()->toDateString()])
             ->sum('amount');
+        $last3 += InstallmentSpending::total($user, $today->copy()->subMonths(3)->startOfMonth()->toDateString(), $today->copy()->subMonth()->endOfMonth()->toDateString());
         $avgMonthlyExpense = round((float) $last3 / 3, 2);
         if ($avgMonthlyExpense <= 0) {
             $avgMonthlyExpense = $month['gastos'];
@@ -110,20 +115,8 @@ class DashboardController extends Controller
                 ->each(fn ($p) => $upcoming->push(['type' => 'prestamo', 'name' => "Préstamo {$l->name}".($p->number ? " ({$p->number})" : ''),
                     'date' => $p->due_date->toDateString(), 'amount' => $p->amount, 'color' => $l->color, 'icon' => 'mdi-hand-coin', 'id' => $l->id]));
         }
-        // Mi auto: documentos por vencer (seguro, verificación...) y mantenimientos que tocan en los próximos 30 días.
-        foreach ($user->vehicles()->where('is_active', true)->get() as $v) {
-            $v->loadEverything();
-            foreach ($v->documents->map(fn ($doc) => $doc->present()) as $doc) {
-                if ($doc['expiry_date'] && $doc['expiry_date'] <= $limit->toDateString()) {
-                    $upcoming->push(['type' => 'vehiculo', 'name' => "{$doc['name']} · {$v->name}", 'date' => $doc['expiry_date'],
-                        'amount' => $doc['cost'], 'color' => $v->color, 'icon' => 'mdi-file-certificate', 'id' => $v->id, 'remind_days' => $doc['remind_days']]);
-                }
-            }
-            foreach ($v->maintenancePlan()->whereIn('status', ['vencido', 'proximo']) as $m) {
-                $upcoming->push(['type' => 'vehiculo', 'name' => "{$m['name']} · {$v->name}", 'date' => $m['due_date'] ?? $today->toDateString(),
-                    'amount' => $m['last_cost'], 'color' => $v->color, 'icon' => 'mdi-car-wrench', 'id' => $v->id, 'remind_days' => 15]);
-            }
-        }
+        // Mi auto y Mi casa: documentos por vencer, mantenimientos que tocan y cuándo pedir gas.
+        LifeAgenda::items($user, $limit)->each(fn ($i) => $upcoming->push($i));
         $upcoming = $upcoming->sortBy('date')->values();
 
         $installmentsThisMonth = Installment::whereHas('plan', fn ($q) => $q->where('user_id', $user->id))
@@ -157,7 +150,7 @@ class DashboardController extends Controller
 
         return [
             'month' => $start->format('Y-m'),
-            'net_worth' => round($balance + $goalsSaved - $cardDebt - $loanDebt, 2),
+            'net_worth' => round($balance - $cardDebt - $loanDebt, 2), // las metas son dinero apartado dentro de tus cuentas: ya está en $balance
             'balance' => $balance,
             'card_debt' => $cardDebt,
             'loan_debt' => $loanDebt,
@@ -195,7 +188,30 @@ class DashboardController extends Controller
         $r = $user->transactions()->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->selectRaw("SUM(CASE WHEN type='ingreso' THEN amount ELSE 0 END) AS ingresos,
                          SUM(CASE WHEN type='gasto' THEN amount ELSE 0 END) AS gastos")->first();
-        return ['ingresos' => round((float) $r->ingresos, 2), 'gastos' => round((float) $r->gastos, 2)];
+        return ['ingresos' => round((float) $r->ingresos, 2),
+            'gastos' => round((float) $r->gastos + InstallmentSpending::total($user, $from->toDateString(), $to->toDateString()), 2)];
+    }
+
+    /** Suma a los gastos por categoría las mensualidades a meses del periodo. */
+    private function withInstallments($user, $byCategory, Carbon $from, Carbon $to)
+    {
+        $msi = InstallmentSpending::byCategory($user, $from->toDateString(), $to->toDateString());
+        if (! $msi) {
+            return $byCategory;
+        }
+        $rows = $byCategory->keyBy(fn ($c) => (string) ($c['id'] ?? ''))->all();
+        $cats = $user->categories()->whereIn('id', array_filter(array_keys($msi)))->get()->keyBy('id');
+        foreach ($msi as $id => $m) {
+            if (isset($rows[$id])) {
+                $rows[$id]['total'] = round($rows[$id]['total'] + $m['total'], 2);
+                continue;
+            }
+            $c = $id !== '' ? $cats->get((int) $id) : null;
+            $rows[$id] = ['id' => $c?->id, 'name' => $c?->name ?? 'Sin categoría', 'color' => $c?->color ?? '#9E9E9E',
+                'icon' => $c?->icon, 'classification' => $c?->classification, 'total' => round($m['total'], 2)];
+        }
+
+        return collect($rows)->sortByDesc('total')->values();
     }
 
     /** Puntaje de salud financiera 0-100. */

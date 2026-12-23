@@ -10,12 +10,13 @@ class Transaction extends Model
 
     protected $fillable = [
         'type', 'amount', 'date', 'description', 'category_id',
-        'account_id', 'to_account_id', 'credit_card_id', 'loan_id', 'notes',
+        'account_id', 'to_account_id', 'credit_card_id', 'loan_id', 'notes', 'deductible_type', 'has_invoice',
     ];
 
     protected $casts = [
         'amount' => 'float',
         'date' => 'date:Y-m-d',
+        'has_invoice' => 'boolean',
     ];
 
     public function user() { return $this->belongsTo(User::class); }

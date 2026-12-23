@@ -15,6 +15,8 @@ class InstallmentPlanController extends Controller
     /** Todas las compras a meses del usuario, con su avance. */
     public function index(Request $request)
     {
+        Installment::settlePastForUser($request->user()->id);
+
         return $request->user()->installmentPlans()
             ->with(['installments', 'creditCard:id,name,last_four,color', 'category:id,name,color,icon'])
             ->orderByDesc('purchase_date')->get();
@@ -52,6 +54,7 @@ class InstallmentPlanController extends Controller
                 'monthly_payment' => $schedule['monthly_payment'],
                 'total_with_interest' => $schedule['total'],
                 'prepaid' => $prepaid,
+                'prepaid_installments' => $paid,
             ]);
             $plan->installments()->createMany($schedule['rows']);
 
@@ -88,6 +91,9 @@ class InstallmentPlanController extends Controller
     public function toggleInstallment(Installment $installment)
     {
         $this->authorizeOwner($installment->plan);
+        if ($installment->due_date->lt(Carbon::today())) {
+            return response()->json(['message' => 'Esta mensualidad ya venció: se considera cobrada en tu tarjeta. Si no pagaste la tarjeta, ese saldo aparece como deuda con intereses.'], 422);
+        }
         $installment->paid_at = $installment->paid_at ? null : Carbon::today();
         $installment->save();
         return $installment;

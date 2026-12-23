@@ -30,6 +30,34 @@
         </v-col>
       </v-row>
 
+      <!-- Plan de la quincena -->
+      <v-card v-if="fortnight" class="pa-4 mt-1 mb-2" to="/quincena">
+        <div v-if="!fortnight.has_income" class="d-flex align-center flex-wrap" style="gap: 12px">
+          <v-avatar color="primary" variant="tonal"><v-icon icon="mdi-calendar-range" /></v-avatar>
+          <div><div class="font-weight-medium">¿Cuánto te queda libre esta quincena?</div>
+            <div class="text-caption text-medium-emphasis">Agrega tu sueldo en el Plan de la quincena y te lo calculo con tus pagos, el súper y tus metas.</div></div>
+          <v-spacer /><v-btn color="primary" variant="tonal" size="small">Configurar</v-btn>
+        </div>
+        <div v-else class="d-flex align-center flex-wrap" style="gap: 16px">
+          <v-avatar :color="fnColor(fnNow)" variant="tonal"><v-icon icon="mdi-calendar-range" /></v-avatar>
+          <div>
+            <div class="stat-label">Esta quincena · {{ fnRange(fnNow) }}</div>
+            <div class="text-h6 money" :class="`text-${fnColor(fnNow)}`">{{ money(fnNow.free_after_usual) }} <span class="text-body-2 text-medium-emphasis">te quedan</span></div>
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            Por pagar: <span class="money">{{ money(fnNow.committed) }}</span><br>
+            Súper: <span class="money">{{ money(fnNow.super.pending) }}</span>
+          </div>
+          <v-spacer />
+          <div v-if="fnNext" class="text-right">
+            <div class="stat-label">Siguiente · {{ fnRange(fnNext) }}</div>
+            <div class="money font-weight-medium" :class="`text-${fnColor(fnNext)}`">{{ money(fnNext.free_after_usual) }}
+              <v-icon v-if="fnNext.heavy" icon="mdi-weight" size="16" color="warning" /></div>
+          </div>
+          <v-icon icon="mdi-chevron-right" />
+        </div>
+      </v-card>
+
       <v-row>
         <!-- Salud financiera -->
         <v-col cols="12" md="4">
@@ -89,7 +117,7 @@
             <div class="stat-label mb-2">Próximos pagos (30 días)</div>
             <v-list class="py-0" bg-color="transparent">
               <v-list-item v-for="u in d.upcoming" :key="u.type + u.id + u.date" class="px-0"
-                :to="u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : u.type === 'vehiculo' ? `/autos/${u.id}` : '/pagos-fijos'">
+                :to="u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : u.type === 'vehiculo' ? `/autos/${u.id}` : u.type === 'casa' ? `/casa/${u.id}` : '/pagos-fijos'">
                 <template #prepend>
                   <v-avatar :color="u.color" variant="tonal" size="38"><v-icon :icon="u.icon" size="18" /></v-avatar>
                 </template>
@@ -249,7 +277,7 @@ const scoreColor = computed(() => (d.value.health_score.score >= 80 ? 'success' 
 const delta = (a, b) => (b > 0 ? (a / b - 1) * 100 : undefined);
 
 const kpis = computed(() => [
-  { label: 'Patrimonio neto', value: d.value.net_worth, icon: 'mdi-scale-balance', color: 'primary', hint: 'Cuentas + ahorros − tarjetas − préstamos', valueClass: d.value.net_worth < 0 ? 'text-expense' : '' },
+  { label: 'Patrimonio neto', value: d.value.net_worth, icon: 'mdi-scale-balance', color: 'primary', hint: d.value.goals_saved > 0 ? `Cuentas − tarjetas − préstamos · ${money(d.value.goals_saved)} apartados en metas` : 'Cuentas − tarjetas − préstamos', valueClass: d.value.net_worth < 0 ? 'text-expense' : '' },
   { label: 'Ingresos del mes', value: d.value.income, icon: 'mdi-arrow-down-bold', color: 'income', delta: delta(d.value.income, d.value.prev_income), upIsGood: true, to: '/movimientos?type=ingreso' },
   { label: 'Gastos del mes', value: d.value.expenses, icon: 'mdi-arrow-up-bold', color: 'expense', delta: delta(d.value.expenses, d.value.prev_expenses), upIsGood: false, to: '/movimientos?type=gasto' },
   d.value.loan_debt > 0
@@ -289,10 +317,21 @@ function dueClass(s, remindDays = 7) {
   return st.level >= 2 ? 'text-error font-weight-bold' : st.level === 1 ? 'text-warning font-weight-medium' : '';
 }
 
+const fortnight = ref(null);
+const fnNow = computed(() => fortnight.value?.periods[0]);
+const fnNext = computed(() => fortnight.value?.periods[1]);
+const fnColor = (p) => (p.status === 'deficit' ? 'error' : p.status === 'justa' || p.heavy ? 'warning' : 'success');
+const fnRange = (p) => `${shortDate(p.from)} – ${shortDate(p.to)}`;
+
 async function load() {
   loading.value = true;
   try {
-    d.value = (await api.get('/dashboard', { params: { month: month.value } })).data;
+    const [a, b] = await Promise.all([
+      api.get('/dashboard', { params: { month: month.value } }),
+      api.get('/fortnight', { params: { count: 2 } }).catch(() => null),
+    ]);
+    d.value = a.data;
+    fortnight.value = b?.data ?? null;
   } catch (e) {
     toast(errorMessage(e), 'error');
   } finally {

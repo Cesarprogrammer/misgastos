@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\CreditCard;
 use App\Models\LoanPayment;
 use App\Models\Transaction;
+use App\Support\TaxRules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -99,8 +100,8 @@ class TransactionController extends Controller
         }
         DB::transaction(function () use ($transaction, $loanPayment) {
             $loanPayment?->update(['paid_at' => null, 'transaction_id' => null]);
-            // Si venía de Mi auto (servicio, gasolina o documento), el registro del auto se conserva sin el gasto ligado.
-            foreach (['vehicle_services', 'vehicle_fuel_logs', 'vehicle_documents'] as $table) {
+            // Si venía de Mi auto, Mi casa o el Súper, el registro se conserva sin el gasto ligado.
+            foreach (['vehicle_services', 'vehicle_fuel_logs', 'vehicle_documents', 'home_services', 'home_utility_bills', 'home_documents', 'home_project_expenses', 'shopping_list_tickets'] as $table) {
                 DB::table($table)->where('transaction_id', $transaction->id)->update(['transaction_id' => null]);
             }
             $transaction->delete();
@@ -135,7 +136,13 @@ class TransactionController extends Controller
             'account_id' => ['nullable', $this->ownedExists('accounts')],
             'to_account_id' => ['nullable', 'different:account_id', $this->ownedExists('accounts')],
             'credit_card_id' => ['nullable', $this->ownedExists('credit_cards')],
+            'deductible_type' => ['nullable', Rule::in([...array_keys(TaxRules::TYPES), 'ninguno'])],
+            'has_invoice' => 'boolean',
         ]);
+        if ($data['type'] !== 'gasto') {
+            if (array_key_exists('deductible_type', $data)) $data['deductible_type'] = null;
+            if (array_key_exists('has_invoice', $data)) $data['has_invoice'] = false;
+        }
 
         // Reglas según el tipo de movimiento; se limpian los campos que no aplican.
         $errors = [];

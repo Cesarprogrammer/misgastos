@@ -58,6 +58,25 @@
                 hint="¿Compra a meses? Regístrala en Compras a meses para generar las mensualidades." persistent-hint />
             </v-col>
 
+            <!-- Deducible de impuestos -->
+            <v-col v-if="form.type === 'gasto'" cols="12" class="pt-0">
+              <v-alert v-if="suggestedType && !isDeductible && form.deductible_type !== 'ninguno'" density="compact" variant="tonal" color="info" icon="mdi-file-percent-outline" class="mb-2">
+                Este gasto podría ser deducible en tu declaración anual.
+                <v-btn size="x-small" variant="text" color="primary" @click="form.deductible_type = suggestedType">Marcar como deducible</v-btn>
+              </v-alert>
+              <v-switch :model-value="isDeductible" color="primary" density="compact" hide-details label="Deducible de impuestos"
+                @update:model-value="(v) => (form.deductible_type = v ? suggestedType || 'medicos' : null)" />
+              <v-expand-transition>
+                <div v-if="isDeductible">
+                  <v-select v-model="form.deductible_type" :items="DEDUCTIBLE_TYPES" label="Tipo de deducción" density="compact" class="mt-2" />
+                  <v-checkbox v-model="form.has_invoice" color="primary" density="compact" hide-details label="Tengo factura a mi RFC (CFDI)" />
+                  <v-alert v-if="paidCash && !CASH_OK.includes(form.deductible_type)" density="compact" variant="tonal" color="warning" icon="mdi-cash-remove" class="mt-1">
+                    Pagado en efectivo no es deducible. Paga con tarjeta o transferencia.
+                  </v-alert>
+                </div>
+              </v-expand-transition>
+            </v-col>
+
             <v-col v-if="form.type === 'ingreso'" cols="12">
               <v-select :disabled="fromLoan" v-model="form.account_id" :items="catalogs.activeAccounts" item-title="name" item-value="id"
                 label="Cuenta donde entra" :error-messages="errors.account_id" />
@@ -114,6 +133,7 @@ import api, { errorMessage, fieldErrors, toast } from '@/api';
 import { useCatalogStore } from '@/stores/catalogs';
 import { useUiStore } from '@/stores/ui';
 import { TYPE_INFO, money, today } from '@/utils/format';
+import { CASH_OK, DEDUCTIBLE_TYPES, SUGGEST_BY_CATEGORY } from '@/utils/tax';
 
 const ui = useUiStore();
 const catalogs = useCatalogStore();
@@ -129,6 +149,7 @@ function blank() {
   return {
     id: null, type: 'gasto', amount: null, date: today(), description: '', notes: '',
     category_id: null, account_id: catalogs.activeAccounts[0]?.id ?? null, to_account_id: null, credit_card_id: null,
+    deductible_type: null, has_invoice: false,
   };
 }
 
@@ -147,6 +168,9 @@ const manualTypes = computed(() => Object.fromEntries(Object.entries(TYPE_INFO).
 const categoryItems = computed(() => (form.value.type === 'ingreso' ? catalogs.incomeCategories : catalogs.expenseCategories));
 const cardItems = computed(() => catalogs.activeCards.map((c) => ({ ...c, label: c.last_four ? `${c.name} •••• ${c.last_four}` : c.name })));
 const selectedCard = computed(() => catalogs.cards.find((c) => c.id === form.value.credit_card_id));
+const isDeductible = computed(() => !!form.value.deductible_type && form.value.deductible_type !== 'ninguno');
+const suggestedType = computed(() => SUGGEST_BY_CATEGORY[catalogs.categories.find((c) => c.id === form.value.category_id)?.name] || null);
+const paidCash = computed(() => payWith.value === 'account' && catalogs.accounts.find((a) => a.id === form.value.account_id)?.type === 'efectivo');
 const placeholder = computed(() => ({ ingreso: 'Ej. Quincena', gasto: 'Ej. Despensa semanal', transferencia: 'Ej. Ahorro del mes' }[form.value.type] || ''));
 
 watch(() => form.value.type, (t, old) => {

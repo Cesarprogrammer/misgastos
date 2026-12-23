@@ -56,7 +56,7 @@ import { useDisplay } from 'vuetify';
 import api, { errorMessage, fieldErrors, toast } from '@/api';
 import { today } from '@/utils/format';
 import { FUEL_TYPES, km, paymentFromRecord, paymentPayload } from '@/utils/vehicle';
-import PaymentFields from './PaymentFields.vue';
+import PaymentFields from '@/components/PaymentFields.vue';
 
 const open = defineModel({ type: Boolean });
 const props = defineProps({ vehicle: { type: Object, required: true }, log: { type: Object, default: null } });

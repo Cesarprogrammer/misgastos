@@ -114,9 +114,13 @@ const menu = [
   { title: 'Préstamos', icon: 'mdi-hand-coin', to: '/prestamos' },
   { title: 'Pagos fijos', icon: 'mdi-calendar-sync', to: '/pagos-fijos' },
   { title: 'Mi auto', icon: 'mdi-car-side', to: '/autos' },
+  { title: 'Mi casa', icon: 'mdi-home-variant-outline', to: '/casa' },
+  { title: 'Súper', icon: 'mdi-cart-outline', to: '/super' },
   { header: 'Planeación' },
+  { title: 'Plan de la quincena', icon: 'mdi-calendar-range', to: '/quincena' },
   { title: 'Presupuestos', icon: 'mdi-chart-donut', to: '/presupuestos' },
   { title: 'Metas de ahorro', icon: 'mdi-piggy-bank', to: '/metas' },
+  { title: 'Deducibles (SAT)', icon: 'mdi-file-percent-outline', to: '/deducibles' },
   { title: 'Reportes', icon: 'mdi-chart-bar', to: '/reportes' },
   { title: 'Herramientas', icon: 'mdi-calculator-variant', to: '/herramientas' },
 ];

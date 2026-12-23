@@ -88,6 +88,7 @@ class CreditCard extends Model
         $nextCut = $this->nextCutDate($today);
         $nextPayment = $this->nextPaymentDate($today);
 
+        Installment::settlePast($this->installmentPlans()->pluck('id')->all());
         $plans = $this->installmentPlans()->with('installments')->get();
         $pending = $plans->flatMap->installments->whereNull('paid_at');
         $msiPending = round($pending->sum('amount'), 2);

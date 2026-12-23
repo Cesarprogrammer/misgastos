@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\LinksExpense;
 use App\Http\Controllers\Controller;
-use App\Models\Category;
-use App\Models\Transaction;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleFuelLog;
+use App\Models\VehicleMaintenanceItem;
 use App\Models\VehicleService;
 use App\Models\VehicleTire;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Registros del auto: servicios, cargas de gasolina, llantas y documentos.
@@ -24,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  */
 class VehicleLogController extends Controller
 {
+    use LinksExpense;
+
     // ---- Servicios ----
 
     public function storeService(Request $request, Vehicle $vehicle)
@@ -44,6 +45,47 @@ class VehicleLogController extends Controller
         return $this->destroyRecord($service);
     }
 
+    /**
+     * "¿Cuándo es el próximo?" de un concepto: si es del plan, actualiza su intervalo; si es libre y trae intervalo,
+     * lo da de alta en el plan para que avise (ej. "Servicio general" cada año). Devuelve el id del concepto del plan.
+     */
+    private function applyNext(Vehicle $vehicle, array $it): ?int
+    {
+        $planId = $it['maintenance_item_id'] ?? null;
+        $hasNext = array_key_exists('next_months', $it) || array_key_exists('next_km', $it);
+        if (! $hasNext) {
+            return $planId;
+        }
+        $months = $it['next_months'] ?? null;
+        $km = $it['next_km'] ?? null;
+        if ($planId) {
+            if ($months || $km) {
+                VehicleMaintenanceItem::whereKey($planId)->update(['interval_months' => $months, 'interval_km' => $km]);
+            }
+            return $planId;
+        }
+        if (! $months && ! $km) {
+            return null;
+        }
+        // Si ya existe en el plan con el mismo nombre, se usa ese.
+        $existing = $vehicle->maintenanceItems()->where('name', trim($it['description']))->first();
+        if ($existing) {
+            $existing->update(['interval_months' => $months, 'interval_km' => $km, 'is_active' => true]);
+            return $existing->id;
+        }
+        $name = mb_strtolower($it['description']);
+        $system = match (true) {
+            str_contains($name, 'clima') || str_contains($name, 'aire acond') || str_contains($name, 'a/c') => 'clima',
+            str_contains($name, 'freno') || str_contains($name, 'balata') => 'frenos',
+            str_contains($name, 'llanta') || str_contains($name, 'alineaci') || str_contains($name, 'balanceo') => 'llantas',
+            str_contains($name, 'aceite') || str_contains($name, 'afinaci') || str_contains($name, 'servicio') => 'motor',
+            str_contains($name, 'bater') => 'electrico',
+            default => 'otro',
+        };
+        return $vehicle->maintenanceItems()->create(['user_id' => $vehicle->user_id, 'name' => mb_substr(trim($it['description']), 0, 100),
+            'system' => $system, 'interval_months' => $months, 'interval_km' => $km])->id;
+    }
+
     private function saveService(Request $request, Vehicle $vehicle, VehicleService $service)
     {
         $data = $request->validate([
@@ -59,6 +101,9 @@ class VehicleLogController extends Controller
             'items.*.maintenance_item_id' => ['nullable', Rule::exists('vehicle_maintenance_items', 'id')->where('vehicle_id', $vehicle->id)],
             'items.*.description' => 'required|string|max:150',
             'items.*.cost' => 'nullable|numeric|min:0',
+            // Cuándo toca el siguiente: ajusta el intervalo del plan (o crea el concepto en el plan si era libre).
+            'items.*.next_months' => 'nullable|integer|min:1|max:240',
+            'items.*.next_km' => 'nullable|integer|min:100|max:500000',
         ]);
         $pay = $this->validatedPayment($request);
         $items = $data['items'] ?? [];
@@ -70,11 +115,12 @@ class VehicleLogController extends Controller
             $service->save();
             $service->items()->delete();
             foreach ($items as $it) {
-                $service->items()->create(['maintenance_item_id' => $it['maintenance_item_id'] ?? null, 'description' => $it['description'], 'cost' => $it['cost'] ?? 0]);
+                $planId = $this->applyNext($vehicle, $it);
+                $service->items()->create(['maintenance_item_id' => $planId, 'description' => $it['description'], 'cost' => $it['cost'] ?? 0]);
             }
             $concepts = collect($items)->pluck('description')->take(3)->implode(', ');
             $desc = (($data['description'] ?? null) ?: ($concepts ?: ucfirst($data['kind']))).' · '.$vehicle->name;
-            $this->syncExpense($request, $service, $pay, (float) $data['total'], $data['date'], $desc);
+            $this->syncVehicleExpense($request, $service, $pay, (float) $data['total'], $data['date'], $desc);
         });
 
         return $this->vehicleDetail($vehicle);
@@ -120,7 +166,7 @@ class VehicleLogController extends Controller
             $log->vehicle_id = $vehicle->id;
             $log->save();
             $desc = 'Gasolina '.number_format($data['liters'], 1).' L'.(! empty($data['station']) ? ' · '.$data['station'] : '').' · '.$vehicle->name;
-            $this->syncExpense($request, $log, $pay, (float) $data['total'], $data['date'], $desc);
+            $this->syncVehicleExpense($request, $log, $pay, (float) $data['total'], $data['date'], $desc);
         });
 
         return $this->vehicleDetail($vehicle);
@@ -167,7 +213,7 @@ class VehicleLogController extends Controller
             $document->vehicle_id = $vehicle->id;
             $document->save();
             $date = $data['issue_date'] ?? now()->toDateString();
-            $this->syncExpense($request, $document, $pay, (float) ($data['cost'] ?? 0), $date, $data['name'].' · '.$vehicle->name);
+            $this->syncVehicleExpense($request, $document, $pay, (float) ($data['cost'] ?? 0), $date, $data['name'].' · '.$vehicle->name);
         });
 
         return $this->vehicleDetail($vehicle);
@@ -235,70 +281,20 @@ class VehicleLogController extends Controller
         ], ['dot.regex' => 'El DOT son los 4 últimos dígitos: semana y año (ej. 2324).']);
     }
 
-    // ---- Gasto ligado en Movimientos ----
+    // ---- Gasto ligado en Movimientos (ver LinksExpense) ----
 
-    private function validatedPayment(Request $request): array
+    /** Seguros → "Seguros"; lo demás → "Transporte / Gasolina". */
+    private function syncVehicleExpense(Request $request, Model $record, array $pay, float $amount, string $date, string $description): void
     {
-        $pay = $request->validate([
-            'expense' => 'boolean',
-            'account_id' => ['nullable', $this->ownedExists('accounts')],
-            'credit_card_id' => ['nullable', $this->ownedExists('credit_cards')],
-            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('user_id', $request->user()->id)->where('type', 'gasto')],
-        ]);
-        if (! empty($pay['expense']) && empty($pay['account_id']) === empty($pay['credit_card_id'])) {
-            throw ValidationException::withMessages(['account_id' => 'Indica si pagaste con una cuenta o con una tarjeta de crédito (solo una).']);
-        }
-        return $pay;
-    }
-
-    private function syncExpense(Request $request, Model $record, array $pay, float $amount, string $date, string $description): void
-    {
-        $tx = $record->transaction_id ? Transaction::find($record->transaction_id) : null;
-
-        if (empty($pay['expense']) || $amount <= 0) {
-            if ($record->transaction_id) {
-                $record->transaction_id = null;
-                $record->save();
-                $tx?->delete();
-            }
-            return;
-        }
-
-        $values = [
-            'type' => 'gasto',
-            'amount' => round($amount, 2),
-            'date' => $date,
-            'description' => mb_substr($description, 0, 255),
-            'category_id' => $pay['category_id'] ?? $this->defaultCategory($request, $record),
-            'account_id' => $pay['account_id'] ?? null,
-            'credit_card_id' => $pay['credit_card_id'] ?? null,
-            'to_account_id' => null,
-        ];
-
-        if ($tx) {
-            $tx->update($values);
-        } else {
-            $record->transaction_id = $request->user()->transactions()->create($values)->id;
-            $record->save();
-        }
-    }
-
-    /** Seguros → "Seguros"; lo demás → "Transporte / Gasolina" (si el usuario aún las tiene). */
-    private function defaultCategory(Request $request, Model $record): ?int
-    {
-        $name = $record instanceof VehicleDocument && $record->type === 'seguro' ? 'Seguros' : 'Transporte / Gasolina';
-        return Category::where('user_id', $request->user()->id)->where('type', 'gasto')->where('name', $name)->value('id');
+        $category = $record instanceof VehicleDocument && $record->type === 'seguro' ? 'Seguros' : 'Transporte / Gasolina';
+        $this->syncExpense($request, $record, $pay, $amount, $date, $description, $category);
     }
 
     /** Borra el registro y su gasto ligado en Movimientos. */
     private function destroyRecord(Model $record)
     {
         $vehicle = $record->vehicle;
-        DB::transaction(function () use ($record) {
-            $txId = $record->transaction_id;
-            $record->delete(); // los conceptos de un servicio se borran en cascada
-            if ($txId) Transaction::whereKey($txId)->delete();
-        });
+        DB::transaction(fn () => $this->deleteWithExpense($record)); // los conceptos de un servicio se borran en cascada
         return $this->vehicleDetail($vehicle);
     }
 

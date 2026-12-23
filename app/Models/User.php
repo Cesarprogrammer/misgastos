@@ -25,6 +25,13 @@ class User extends Authenticatable
     public function recurringPayments() { return $this->hasMany(RecurringPayment::class); }
     public function loans() { return $this->hasMany(Loan::class); }
     public function vehicles() { return $this->hasMany(Vehicle::class); }
+    public function homes() { return $this->hasMany(Home::class); }
+    public function homeProviders() { return $this->hasMany(HomeProvider::class); }
+    public function stores() { return $this->hasMany(Store::class); }
+    public function products() { return $this->hasMany(Product::class); }
+    public function shoppingLists() { return $this->hasMany(ShoppingList::class); }
+    public function incomeSources() { return $this->hasMany(IncomeSource::class); }
+    public function taxDeductions() { return $this->hasMany(TaxDeduction::class); }
 
     /** Crea las categorías y una cuenta de efectivo iniciales. */
     public function seedDefaults(): void
@@ -44,6 +51,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'annual_gross_income',
     ];
 
     /**
@@ -66,6 +74,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'annual_gross_income' => 'float',
         ];
     }
 }

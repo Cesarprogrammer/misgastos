@@ -9,7 +9,7 @@ class InstallmentPlan extends Model
 {
     protected $fillable = [
         'credit_card_id', 'category_id', 'description', 'total_amount', 'months', 'annual_rate',
-        'monthly_payment', 'total_with_interest', 'prepaid', 'purchase_date', 'first_payment_date', 'notes',
+        'monthly_payment', 'total_with_interest', 'prepaid', 'prepaid_installments', 'purchase_date', 'first_payment_date', 'notes',
     ];
 
     protected $casts = [
@@ -18,6 +18,7 @@ class InstallmentPlan extends Model
         'monthly_payment' => 'float',
         'total_with_interest' => 'float',
         'prepaid' => 'float',
+        'prepaid_installments' => 'integer',
         'months' => 'integer',
         'purchase_date' => 'date:Y-m-d',
         'first_payment_date' => 'date:Y-m-d',

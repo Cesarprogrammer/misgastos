@@ -50,7 +50,7 @@ import { useDisplay } from 'vuetify';
 import api, { errorMessage, fieldErrors, toast } from '@/api';
 import { today } from '@/utils/format';
 import { DOC_TYPES, paymentFromRecord, paymentPayload } from '@/utils/vehicle';
-import PaymentFields from './PaymentFields.vue';
+import PaymentFields from '@/components/PaymentFields.vue';
 
 const open = defineModel({ type: Boolean });
 const props = defineProps({

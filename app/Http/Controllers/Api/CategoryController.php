@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\InstallmentPlan;
+use App\Models\IncomeSource;
 use App\Models\RecurringPayment;
 use App\Models\Transaction;
 use Illuminate\Http\Request;
@@ -42,6 +43,7 @@ class CategoryController extends Controller
             Transaction::where('category_id', $category->id)->update(['category_id' => null]);
             InstallmentPlan::where('category_id', $category->id)->update(['category_id' => null]);
             RecurringPayment::where('category_id', $category->id)->update(['category_id' => null]);
+            IncomeSource::where('category_id', $category->id)->update(['category_id' => null]);
             Budget::where('category_id', $category->id)->delete();
             $category->delete();
         });
