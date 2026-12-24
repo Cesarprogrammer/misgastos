@@ -55,6 +55,7 @@ class ShoppingListController extends Controller
             'date' => 'required|date',
             'notes' => 'nullable|string|max:2000',
             'include_basics' => 'boolean',
+            'auto' => 'boolean', // armarla sola: básicos + lo que ya te toca según cada cuánto lo compras
             'copy_from_id' => ['nullable', $this->ownedExists('shopping_lists')],
         ]);
 
@@ -78,7 +79,17 @@ class ShoppingListController extends Controller
                     }
                 }
             }
-            if (! empty($data['include_basics'])) {
+            if (! empty($data['auto'])) {
+                foreach (self::suggestions($user, Carbon::parse($data['date'])->startOfDay())['due'] as $s) {
+                    if (isset($added[$s['product_id']])) {
+                        continue;
+                    }
+                    $list->items()->create(['product_id' => $s['product_id'], 'store_id' => $s['store_id'], 'name' => $s['name'], 'brand' => $s['brand'],
+                        'presentation' => $s['presentation'], 'qty' => $s['qty'], 'estimated_price' => $s['estimated_price']]);
+                    $added[$s['product_id']] = true;
+                }
+            }
+            if (! empty($data['include_basics']) && empty($data['auto'])) {
                 foreach ($user->products()->where('is_basic', true)->where('is_active', true)->orderBy('name')->get() as $p) {
                     if (isset($added[$p->id])) {
                         continue;
@@ -431,6 +442,75 @@ class ShoppingListController extends Controller
         $b = BudgetController::withSpending($user, ($date ?? Carbon::today())->format('Y-m'))
             ->first(fn ($b) => ($b['category']['name'] ?? null) === 'Supermercado');
         return $b ? ['amount' => $b['amount'], 'spent' => $b['spent'], 'remaining' => $b['remaining'], 'month' => ($date ?? Carbon::today())->format('Y-m')] : null;
+    }
+
+    /** Lo que la lista automática metería hoy, y lo que aún no toca. */
+    public function suggest(Request $request)
+    {
+        $request->validate(['date' => 'nullable|date']);
+
+        return self::suggestions($request->user(), $request->filled('date') ? Carbon::parse($request->date)->startOfDay() : null);
+    }
+
+    /**
+     * Qué toca comprar: tus básicos y lo que compras seguido, según cada cuánto lo compras.
+     * La frecuencia se aprende de tus compras cerradas (con 3 o más), o se usa la que tiene el producto.
+     */
+    public static function suggestions(User $user, ?Carbon $today = null): array
+    {
+        $today ??= Carbon::today();
+        $prices = ProductPrice::where('user_id', $user->id)->orderByDesc('date')->orderByDesc('id')->get()->groupBy('product_id');
+        $bought = DB::table('shopping_list_items as i')->join('shopping_lists as l', 'l.id', '=', 'i.shopping_list_id')
+            ->where('l.user_id', $user->id)->where('l.status', 'cerrada')->where('i.checked', true)->whereNotNull('i.product_id')
+            ->select('i.product_id', 'l.date')->get()
+            ->groupBy('product_id')->map(fn ($rows) => $rows->pluck('date')->map(fn ($d) => Carbon::parse($d)->startOfDay())->unique()->sort()->values());
+        $label = fn (int $every) => [1 => 'cada quincena', 2 => 'cada mes', 3 => 'cada mes y medio', 4 => 'cada 2 meses', 6 => 'cada 3 meses', 8 => 'cada 4 meses'][$every] ?? "cada {$every} quincenas";
+
+        $due = [];
+        $later = [];
+        foreach ($user->products()->where('is_active', true)->orderBy('name')->get() as $p) {
+            $dates = $bought[$p->id] ?? collect();
+            if (! $p->is_basic && $dates->count() < 2) {
+                continue; // solo tus básicos y lo que ya compras seguido
+            }
+            $learned = null;
+            if ($dates->count() >= 3) {
+                $gaps = [];
+                $recent = $dates->slice(-6)->values();
+                for ($k = 1; $k < $recent->count(); $k++) {
+                    $gaps[] = $recent[$k - 1]->diffInDays($recent[$k]);
+                }
+                $learned = (int) round(min(180, max(7, array_sum($gaps) / count($gaps))));
+            }
+            $interval = $learned ?? (int) round(($p->every_fortnights ?: 1) * 15.2);
+            $last = $dates->last();
+            $since = $last ? (int) $last->diffInDays($today) : null;
+            $isDue = $since === null || $since >= $interval - 4;
+
+            if ($since === null) {
+                $why = ($p->every_fortnights ?: 1) === 1 ? 'De tus básicos · '.$label(1) : 'De tus básicos · '.$label($p->every_fortnights).' (aún no lo compras aquí)';
+            } elseif ($isDue) {
+                $why = "Ya te toca: lo compraste hace {$since} días (".($learned ? "sueles comprarlo cada ~{$learned} días" : $label($p->every_fortnights)).')';
+            } else {
+                $why = 'Lo compraste hace '.$since.' días; te toca en ~'.max(1, $interval - $since).' días';
+            }
+
+            $pp = $prices[$p->id] ?? collect();
+            $storeId = $pp->firstWhere('is_reference', false)?->store_id;
+            $row = [
+                'product_id' => $p->id, 'name' => self::label($p), 'brand' => $p->brand, 'presentation' => $p->presentation,
+                'area' => $p->area, 'unit' => $p->unit, 'qty' => (float) $p->default_qty, 'store_id' => $storeId,
+                'estimated_price' => Product::estimate($pp, $p, $storeId, $p->brand, $p->presentation),
+                'every_fortnights' => $p->every_fortnights ?: 1, 'learned_days' => $learned, 'last_bought' => $last?->toDateString(),
+                'due_in' => $isDue ? 0 : max(1, $interval - $since), 'reason' => $why, 'is_basic' => $p->is_basic,
+            ];
+            if ($isDue) $due[] = $row; else $later[] = $row;
+        }
+        usort($later, fn ($a, $b) => $a['due_in'] <=> $b['due_in']);
+        $total = round(collect($due)->sum(fn ($r) => $r['qty'] * ($r['estimated_price'] ?? 0)), 2);
+
+        return ['household_size' => $user->household_size, 'due' => $due, 'later' => $later, 'total' => $total,
+            'no_price' => collect($due)->whereNull('estimated_price')->count()];
     }
 
     private function pricesByProduct(User $user)

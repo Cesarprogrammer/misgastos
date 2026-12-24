@@ -130,3 +130,14 @@ export function estimatePrice(records = [], { presentation, brand, storeId } = {
   }
   return null;
 }
+
+/** Cada cuánto se compra un producto (en quincenas), igual que Product::FREQUENCIES. */
+export const FREQUENCIES = [
+  { value: 1, title: 'Cada quincena', short: 'cada quincena' },
+  { value: 2, title: 'Cada mes', short: 'cada mes' },
+  { value: 3, title: 'Cada mes y medio', short: 'cada mes y medio' },
+  { value: 4, title: 'Cada 2 meses', short: 'cada 2 meses' },
+  { value: 6, title: 'Cada 3 meses', short: 'cada 3 meses' },
+  { value: 8, title: 'Cada 4 meses', short: 'cada 4 meses' },
+];
+export const frequencyText = (n) => FREQUENCIES.find((f) => f.value === Number(n || 1))?.short || 'cada quincena';

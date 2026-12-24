@@ -253,6 +253,10 @@ class ProductGuide
         'Shampoo' => ['level' => null, 'tip' => null, 'options' => [
             ['Shampoo', null, ['Head & Shoulders', 'Pantene', 'Sedal', 'Herbal Essences', 'Caprice', 'Savilé'], null],
         ]],
+        'Gel para cabello' => ['level' => null, 'tip' => null, 'options' => [
+            ['Gel', null, ['Ego', 'Moco de Gorila', 'Xiomara', 'Got2b', 'Garnier Fructis Style', 'Sedal'], null],
+            ['Cera / pomada', null, ['Ego', 'Moco de Gorila', 'Got2b'], null],
+        ]],
         'Pasta de dientes' => ['level' => 'recomendado', 'tip' => 'Que tenga flúor: es lo que protege contra las caries.', 'options' => [
             ['Con flúor', 'recomendado', ['Colgate', 'Crest', 'Oral-B', 'Sensodyne'], null],
         ]],
@@ -316,6 +320,7 @@ class ProductGuide
         'Servilletas' => ['100 piezas', '250 piezas', '500 piezas'],
         'Jabón de tocador' => ['1 pieza', '3 piezas', '8 piezas'],
         'Shampoo' => ['400 ml', '750 ml', '1 L'],
+        'Gel para cabello' => ['100 g', '250 g', '500 g', '1 kg'],
         'Pasta de dientes' => ['75 ml', '100 ml', '150 ml', '3 × 100 ml'],
         'Desodorante' => ['1 pieza', '2 piezas'],
         'Toallas femeninas' => ['10 piezas', '32 piezas', '40 piezas'],

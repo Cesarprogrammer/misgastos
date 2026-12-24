@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AnnualEvent;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\InstallmentPlan;
@@ -44,6 +45,8 @@ class CategoryController extends Controller
             InstallmentPlan::where('category_id', $category->id)->update(['category_id' => null]);
             RecurringPayment::where('category_id', $category->id)->update(['category_id' => null]);
             IncomeSource::where('category_id', $category->id)->update(['category_id' => null]);
+            AnnualEvent::where('category_id', $category->id)->update(['category_id' => null]);
+            \App\Models\FortnightItem::where('category_id', $category->id)->update(['category_id' => null]);
             Budget::where('category_id', $category->id)->delete();
             $category->delete();
         });

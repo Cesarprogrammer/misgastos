@@ -98,6 +98,13 @@ class TaxRules
             'amount' => $d->amount, 'has_invoice' => $d->has_invoice, 'cash' => false, 'paid_with' => null, 'category' => null, 'notes' => $d->notes,
         ]));
 
+        // Aportaciones voluntarias deducibles registradas en Mi retiro (la constancia la emite tu Afore).
+        $user->retirementContributions()->where('deductible', true)->whereBetween('date', ["$year-01-01", "$year-12-31"])->orderBy('date')->get()
+            ->each(fn ($c) => $entries->push([
+                'source' => 'afore', 'id' => $c->id, 'type' => 'retiro', 'date' => $c->date->toDateString(), 'description' => 'Aportación voluntaria Afore',
+                'amount' => $c->amount, 'has_invoice' => true, 'cash' => false, 'paid_with' => null, 'category' => null, 'notes' => $c->note,
+            ]));
+
         // Lo que sí cuenta: con factura y, si el tipo lo exige, sin efectivo.
         $entries = $entries->map(function ($e) {
             $rule = self::TYPES[$e['type']] ?? null;

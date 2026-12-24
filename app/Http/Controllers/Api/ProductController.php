@@ -96,6 +96,31 @@ class ProductController extends Controller
         return self::present($product, $prices) + ['history' => $prices];
     }
 
+    /**
+     * Cuántas personas viven en casa. Con rescale, las cantidades de los productos sugeridos
+     * (comida e higiene) se recalculan para ese tamaño de familia.
+     */
+    public function household(Request $request)
+    {
+        $data = $request->validate(['size' => 'required|integer|min:1|max:12', 'rescale' => 'boolean']);
+        $user = $request->user();
+        $user->forceFill(['household_size' => $data['size']])->save();
+        $changed = 0;
+        if (! empty($data['rescale'])) {
+            $base = collect(Product::SUGGESTED)->keyBy(fn ($s) => mb_strtolower($s[0]));
+            foreach ($user->products()->get() as $p) {
+                $s = $base[mb_strtolower($p->name)] ?? null;
+                if (! $s) continue;
+                $qty = Product::scaledQty($s[4], $p->area, $p->unit, $data['size']);
+                if ((float) $p->default_qty !== (float) $qty) {
+                    $p->update(['default_qty' => $qty]);
+                    $changed++;
+                }
+            }
+        }
+        return ['household_size' => $data['size'], 'changed' => $changed, 'products' => self::catalog($user)];
+    }
+
     public function store(Request $request)
     {
         $data = $this->validated($request);
@@ -136,17 +161,22 @@ class ProductController extends Controller
     public function seed(Request $request)
     {
         $user = $request->user();
+        $size = $request->validate(['household_size' => 'nullable|integer|min:1|max:12'])['household_size'] ?? null;
+        if ($size) {
+            $user->forceFill(['household_size' => $size])->save();
+        }
+        $size ??= $user->household_size;
         $have = $user->products()->get()->keyBy(fn ($p) => mb_strtolower($p->name));
         $withPrices = ProductPrice::where('user_id', $user->id)->distinct()->pluck('product_id')->flip();
         $added = 0;
         $today = Carbon::today()->toDateString();
 
-        DB::transaction(function () use ($user, $have, $withPrices, $today, &$added) {
+        DB::transaction(function () use ($user, $have, $withPrices, $today, $size, &$added) {
             foreach (Product::SUGGESTED as [$name, $presentation, $area, $unit, $qty, $basic, $price]) {
                 $product = $have[mb_strtolower($name)] ?? null;
                 if (! $product) {
                     $product = $user->products()->create(['name' => $name, 'presentation' => $presentation, 'area' => $area, 'unit' => $unit,
-                        'default_qty' => $qty, 'is_basic' => $basic]);
+                        'default_qty' => Product::scaledQty($qty, $area, $unit, $size), 'is_basic' => $basic, 'every_fortnights' => Product::EVERY[$name] ?? 1]);
                     $added++;
                 } elseif (isset($withPrices[$product->id])) {
                     continue;
@@ -197,11 +227,13 @@ class ProductController extends Controller
             'area' => ['required', Rule::in(Product::AREAS)],
             'unit' => ['required', Rule::in(Product::UNITS)],
             'default_qty' => 'nullable|numeric|gt:0|max:9999',
+            'every_fortnights' => ['nullable', Rule::in(Product::FREQUENCIES)],
             'is_basic' => 'boolean',
             'is_active' => 'boolean',
             'notes' => 'nullable|string|max:1000',
         ], ['name.unique' => 'Ya tienes ese producto con la misma presentación.']);
         $data['default_qty'] ??= 1;
+        $data['every_fortnights'] ??= $product?->every_fortnights ?? 1;
         return $data;
     }
 

@@ -6,9 +6,9 @@ import autoTable from 'jspdf-autotable';
 import { date, money } from '@/utils/format';
 import { AREAS, areaInfo, qtyText } from '@/utils/super';
 
-/** Renglones agrupados por tienda o por pasillo, en el orden del recorrido. */
-export function shareGroups(list, stores, { groupBy = 'area', includeChecked = false } = {}) {
-  const items = list.items.filter((i) => includeChecked || !i.checked || list.status !== 'abierta');
+/** Renglones agrupados por tienda o por pasillo, en el orden del recorrido. onlyChecked: solo los palomeados. */
+export function shareGroups(list, stores, { groupBy = 'area', onlyChecked = false } = {}) {
+  const items = list.items.filter((i) => !onlyChecked || i.checked);
   const map = new Map();
   const storeOrder = [...stores.map((s) => `s${s.id}`), 's0'];
   for (const i of items) {
@@ -39,7 +39,7 @@ function brandOf(i) {
 /** Las fuentes del PDF solo traen caracteres latinos: cambia los que no (≈, –, ★). */
 const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/≈/g, '~').replace(/[★☆]/g, '*').replace(/[^\x20-\xFF\n]/g, '');
 
-/** Crea el PDF. opts: { prices: bool, groupBy, includeChecked, stores }. */
+/** Crea el PDF. opts: { prices: bool, groupBy, onlyChecked }. */
 export function listPdf(list, stores, opts = {}) {
   const prices = opts.prices !== false;
   const groups = shareGroups(list, stores, opts);

@@ -8,12 +8,18 @@
       </v-card-title>
       <v-card-text class="px-6">
         <v-form ref="formRef" @submit.prevent="save">
+          <v-alert variant="tonal" color="primary" density="compact" class="mb-4 text-body-2" icon="mdi-information-outline">
+            <div class="font-weight-medium mb-1">Al cerrar la compra:</div>
+            <div>• Se registra <strong>un gasto por cada tienda</strong> en Movimientos, con la cuenta o tarjeta que elijas.</div>
+            <div>• Tus productos guardan <strong>el precio que pagaste</strong>, para que tu próxima lista salga más exacta.</div>
+            <div>• Si te equivocas, puedes reabrirla desde el menú ⋮ de la lista.</div>
+          </v-alert>
           <v-text-field v-model="form.date" type="date" label="Fecha de la compra" :max="today()" :error-messages="errors.date" style="max-width: 240px" />
           <v-alert v-if="unchecked" type="info" variant="tonal" density="compact" class="mb-4">
-            {{ unchecked }} producto(s) no están palomeados: se quedan en la lista como “no se compró” y no actualizan su precio.
+            {{ unchecked }} producto(s) no están palomeados: quedan como “no se compró” y no cambian su precio.
           </v-alert>
           <div class="text-body-2 text-medium-emphasis mb-3">
-            Un ticket por tienda. Ajusta el total si el ticket trae algo que no estaba en la lista o algún descuento.
+            Escribe el total que dice el ticket de cada tienda. Viene sugerido con la suma de tu lista; corrígelo si hubo descuentos o compraste algo más.
           </div>
           <v-card v-for="(t, i) in tickets" :key="t.key" variant="outlined" class="pa-4 mb-3">
             <div class="d-flex align-center mb-2">
@@ -21,7 +27,7 @@
               <span class="font-weight-medium">{{ t.name }}</span>
               <span class="text-caption text-medium-emphasis ml-2">{{ t.count }} producto(s) · lista {{ money(t.sum) }}</span>
             </div>
-            <v-text-field v-model.number="t.total" type="number" min="0" step="0.01" label="Total del ticket" prefix="$"
+            <v-text-field v-model.number="t.total" type="number" min="0" step="0.01" label="Total que dice tu ticket" prefix="$"
               :error-messages="errors[`tickets.${i}.total`]" style="max-width: 220px" />
             <PaymentFields v-model="t.pay" default-category="Supermercado"
               :errors="{ account_id: errors[`tickets.${i}.account_id`], category_id: errors[`tickets.${i}.category_id`] }" />

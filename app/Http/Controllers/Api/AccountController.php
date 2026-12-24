@@ -42,6 +42,7 @@ class AccountController extends Controller
 
         $account->user->recurringPayments()->where('account_id', $account->id)->update(['account_id' => null]);
         $account->user->incomeSources()->where('account_id', $account->id)->update(['account_id' => null]);
+        $account->user->fortnightItems()->where('account_id', $account->id)->update(['account_id' => null]);
         $account->checks()->delete();
         $account->delete();
         return response()->noContent();

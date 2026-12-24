@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\HasAttachment;
 use App\Http\Controllers\Concerns\LinksExpense;
 use App\Http\Controllers\Controller;
 use App\Models\Home;
@@ -20,7 +21,7 @@ use Illuminate\Validation\Rule;
  */
 class HomeLogController extends Controller
 {
-    use LinksExpense;
+    use HasAttachment, LinksExpense;
 
     // ---- Servicios ----
 
@@ -186,7 +187,29 @@ class HomeLogController extends Controller
                 $data['name'].' · '.$home->name, $category);
         });
 
-        return $this->homeDetail($home);
+        return $this->homeDetail($home) + ['saved_id' => $document->id];
+    }
+
+    // ---- Archivo del documento ----
+
+    public function uploadDocumentFile(Request $request, HomeDocument $document)
+    {
+        $this->authorizeOwner($document);
+        $this->attachFile($request, $document, 'documentos/casa');
+        return $this->homeDetail($document->home);
+    }
+
+    public function documentFile(HomeDocument $document)
+    {
+        $this->authorizeOwner($document);
+        return $this->attachmentResponse($document);
+    }
+
+    public function destroyDocumentFile(HomeDocument $document)
+    {
+        $this->authorizeOwner($document);
+        $this->detachFile($document);
+        return $this->homeDetail($document->home);
     }
 
     private function destroyRecord(Model $record)

@@ -169,6 +169,16 @@
           <v-spacer />
           <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="openService()">Registrar servicio</v-btn>
         </div>
+        <v-card v-if="upcoming.length" class="pa-4 mb-4">
+          <div class="stat-label mb-2"><v-icon icon="mdi-calendar-clock" size="16" class="mr-1" />Lo que sigue</div>
+          <div v-for="m in upcoming" :key="m.id" class="d-flex align-center flex-wrap ga-2 py-1">
+            <v-icon :icon="PLAN_STATUS[m.status].icon" :color="PLAN_STATUS[m.status].color" size="18" />
+            <span class="font-weight-medium">{{ m.name }}</span>
+            <span class="text-body-2" :class="`text-${PLAN_STATUS[m.status].color}`">{{ nextText(m) }}</span>
+            <v-spacer />
+            <v-btn size="small" variant="text" color="primary" prepend-icon="mdi-check" @click="openService(null, [m.id])">Ya se hizo</v-btn>
+          </div>
+        </v-card>
         <v-card v-if="!v.services.length" class="pa-8 text-center text-medium-emphasis">
           <v-icon icon="mdi-history" size="48" class="mb-2" /><br>
           Aún no hay servicios. Registra el último que le hicieron (aunque sea de hace meses) para empezar el historial.
@@ -199,6 +209,10 @@
                 <v-chip v-for="it in sv.items" :key="it.id" size="small" variant="tonal" :color="it.maintenance_item_id ? 'primary' : undefined">
                   {{ it.description }}<span v-if="it.cost" class="ml-1 text-medium-emphasis">{{ money(it.cost) }}</span>
                 </v-chip>
+              </div>
+              <div v-for="m in nextOf(sv)" :key="m.id" class="next-box mt-2 text-body-2" :style="{ borderLeftColor: `rgb(var(--v-theme-${PLAN_STATUS[m.status].color}))` }">
+                <v-icon icon="mdi-calendar-arrow-right" size="16" :color="PLAN_STATUS[m.status].color" class="mr-1" />
+                <b>Próximo {{ m.name.toLowerCase() }}:</b> {{ nextText(m) }}
               </div>
               <div v-if="sv.warranty_until" class="text-caption mt-2" :class="daysUntil(sv.warranty_until) >= 0 ? 'text-success' : 'text-medium-emphasis'">
                 <v-icon icon="mdi-shield-check-outline" size="14" /> Garantía {{ daysUntil(sv.warranty_until) >= 0 ? 'hasta' : 'venció el' }} {{ date(sv.warranty_until) }}
@@ -372,6 +386,7 @@
               <div v-if="d.notes" class="text-caption text-medium-emphasis mt-2" style="white-space: pre-line">{{ d.notes }}</div>
               <div class="d-flex ga-2 mt-3">
                 <v-btn v-if="d.expiry_date && d.status !== 'vigente'" size="small" variant="tonal" color="primary" prepend-icon="mdi-autorenew" @click="renewDoc(d)">Renovar</v-btn>
+                <v-btn v-if="d.file_name" size="small" variant="tonal" color="primary" :prepend-icon="d.file_mime === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image'" @click="viewDocFile(d)">Ver</v-btn>
                 <v-btn size="small" variant="text" prepend-icon="mdi-pencil" @click="openDoc(d)">Editar</v-btn>
                 <v-btn size="small" variant="text" prepend-icon="mdi-delete" @click="removeRecord(`/vehicle-documents/${d.id}`, 'el documento', d.transaction_id)">Eliminar</v-btn>
               </div>
@@ -436,6 +451,7 @@ import api, { errorMessage, toast } from '@/api';
 import { useCatalogStore } from '@/stores/catalogs';
 import { useUiStore } from '@/stores/ui';
 import { date, daysUntil, monthLabel, money, today } from '@/utils/format';
+import { openFile } from '@/utils/files';
 import {
   DOC_STATUS, DOC_TYPES, FUEL_TYPES, PLAN_STATUS, SERVICE_KINDS, SYSTEMS, TIRE_POSITIONS, TIRE_STATUS,
   intervalText, km, planDueText, vehicleTitle,
@@ -527,6 +543,27 @@ const planGroups = computed(() => {
 });
 const tirePlan = computed(() => v.value.plan.filter((m) => m.system === 'llantas' && m.is_active));
 
+/** El servicio más reciente de cada concepto del plan es el que muestra cuándo toca el siguiente. */
+const latestServiceOf = computed(() => {
+  const map = {};
+  const sorted = [...v.value.services].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id);
+  for (const sv of sorted) for (const it of sv.items) if (it.maintenance_item_id && !(it.maintenance_item_id in map)) map[it.maintenance_item_id] = sv.id;
+  return map;
+});
+const nextOf = (sv) => v.value.plan.filter((m) => m.is_active && latestServiceOf.value[m.id] === sv.id && (m.next_date || m.next_km));
+/** "15 jun 2027 (en 173 días) o a los 45,000 km (faltan 3,200 km)". */
+function nextText(m) {
+  const parts = [];
+  if (m.next_date) parts.push(`${date(m.next_date)} (${m.days_left < 0 ? `vencido hace ${-m.days_left} días` : m.days_left === 0 ? 'hoy' : `en ${m.days_left} días`})`);
+  if (m.next_km) parts.push(`a los ${km(m.next_km)} (${m.km_left < 0 ? `pasado por ${km(-m.km_left)}` : `faltan ${km(m.km_left)}`})`);
+  if (!m.next_date && m.due_date) parts.push(`aprox. ${date(m.due_date)}`);
+  return parts.join(' o ');
+}
+/** Los 4 más cercanos que ya tienen fecha o kilometraje. */
+const upcoming = computed(() => v.value.plan
+  .filter((m) => m.is_active && ['vencido', 'proximo', 'ok'].includes(m.status) && (m.next_date || m.next_km))
+  .sort((a, b) => (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || String(a.due_date || a.next_date || '9').localeCompare(String(b.due_date || b.next_date || '9')))
+  .slice(0, 4));
 const servicesTotal = computed(() => v.value.services.reduce((a, x) => a + x.total, 0));
 const docsAttention = computed(() => v.value.documents.filter((d) => ['vencido', 'proximo'].includes(d.status)).length);
 
@@ -657,6 +694,10 @@ onMounted(() => {
   catalogs.load();
   load();
 });
+
+async function viewDocFile(d) {
+  try { await openFile(`/vehicle-documents/${d.id}/file`, d.file_name); } catch (e) { toast(errorMessage(e), 'error'); }
+}
 </script>
 
 <style scoped>
@@ -673,4 +714,5 @@ onMounted(() => {
 .tire-tras_der { grid-area: td; }
 .tire-refaccion { grid-area: r; max-width: 50%; margin: 0 auto; width: 100%; }
 .tire-car { grid-area: car; display: flex; align-items: center; justify-content: center; }
+.next-box { border-left: 3px solid; padding: 4px 10px; border-radius: 4px; background: rgba(var(--v-theme-on-surface), 0.04); }
 </style>

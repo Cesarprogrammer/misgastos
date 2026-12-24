@@ -32,7 +32,11 @@
             </v-col>
             <v-col cols="6" sm="3"><v-select v-model="form.unit" :items="UNITS" label="Se vende por" /></v-col>
             <v-col cols="6" sm="3">
-              <v-text-field v-model.number="form.default_qty" type="number" min="0" step="0.25" label="Por quincena" :suffix="form.unit" :error-messages="errors.default_qty" />
+              <v-text-field v-model.number="form.default_qty" type="number" min="0" step="0.25" label="Cuánto compras" :suffix="form.unit" :error-messages="errors.default_qty" />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-select v-model="form.every_fortnights" :items="FREQUENCIES" label="Cada cuánto lo compras" :error-messages="errors.every_fortnights"
+                hint="Para armar tu lista sola: solo entra cuando ya te toca. Si lo compras seguido, el sistema aprende tu ritmo." persistent-hint />
             </v-col>
           </v-row>
           <v-switch v-model="form.is_basic" color="primary" inset density="compact" hide-details
@@ -115,7 +119,7 @@ import { useDisplay } from 'vuetify';
 import api, { errorMessage, fieldErrors, toast } from '@/api';
 import { useUiStore } from '@/stores/ui';
 import { date, money, shortDate } from '@/utils/format';
-import { AREA_ITEMS, HEALTH, UNITS, brandText } from '@/utils/super';
+import { AREA_ITEMS, FREQUENCIES, HEALTH, UNITS, brandText } from '@/utils/super';
 import ChartView from '@/components/ChartView.vue';
 import StoreSelect from '@/components/super/StoreSelect.vue';
 
@@ -155,7 +159,7 @@ watch(open, async (v) => {
   price.value = { price: null, store_id: null, brand: props.product?.brand || null, presentation: props.product?.presentation || null };
   form.value = props.product
     ? { ...props.product }
-    : { name: '', presentation: '', area: props.area || 'despensa', unit: 'pza', default_qty: 1, is_basic: false, is_active: true, notes: '' };
+    : { name: '', presentation: '', area: props.area || 'despensa', unit: 'pza', default_qty: 1, every_fortnights: 1, is_basic: false, is_active: true, notes: '' };
   if (props.product) {
     try { detail.value = (await api.get(`/products/${props.product.id}`)).data; } catch (e) { toast(errorMessage(e), 'error'); }
   }

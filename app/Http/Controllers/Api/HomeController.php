@@ -56,6 +56,7 @@ class HomeController extends Controller
         DB::transaction(function () use ($home) {
             $home->services()->each(fn ($s) => $s->delete()); // sus conceptos se borran en cascada
             $home->bills()->delete();
+            \App\Models\HomeDocument::deleteFilesOf($home->documents());
             $home->documents()->delete();
             HomeProjectController::deleteAllFor($home);
             HomeWealthController::deleteAllFor($home);

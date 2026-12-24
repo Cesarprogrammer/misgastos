@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Api\HealthController;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -54,6 +55,20 @@ class LifeAgenda
             }
         }
 
-        return $out;
+        // Mi salud: chequeos que tocan y pagos del seguro
+        foreach (HealthController::checkups($user)->whereIn('status', ['vencido', 'proximo', 'ok']) as $c) {
+            if ($c['next_date'] && $c['next_date'] <= $limit->toDateString()) {
+                $out->push(['type' => 'salud', 'name' => $c['name'].($c['person_name'] ? " · {$c['person_name']}" : ''), 'date' => $c['next_date'],
+                    'amount' => $c['last_cost'], 'color' => '#D81B60', 'icon' => $c['icon'], 'id' => $c['id'], 'remind_days' => 15, 'link' => '/salud']);
+            }
+        }
+        foreach ($user->healthPolicies()->where('is_active', true)->where('paid_by', 'yo')->where('premium', '>', 0)->whereNotNull('renewal_date')->get() as $p) {
+            for ($d = $p->renewal_date->copy(), $n = 0; $d->lte($limit) && $n < 24; $d = $p->advance($d), $n++) {
+                $out->push(['type' => 'salud', 'name' => "Seguro {$p->insurer}", 'date' => $d->toDateString(), 'amount' => $p->installment(),
+                    'color' => '#D81B60', 'icon' => 'mdi-shield-plus', 'id' => $p->id, 'remind_days' => 15, 'link' => '/salud']);
+            }
+        }
+
+        return $out->map(fn ($x) => $x + ['link' => ($x['type'] === 'vehiculo' ? '/autos/' : '/casa/').$x['id']]);
     }
 }

@@ -117,7 +117,7 @@
             <div class="stat-label mb-2">Próximos pagos (30 días)</div>
             <v-list class="py-0" bg-color="transparent">
               <v-list-item v-for="u in d.upcoming" :key="u.type + u.id + u.date" class="px-0"
-                :to="u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : u.type === 'vehiculo' ? `/autos/${u.id}` : u.type === 'casa' ? `/casa/${u.id}` : '/pagos-fijos'">
+                :to="u.link || (u.type === 'tarjeta' ? `/tarjetas/${u.id}` : u.type === 'prestamo' ? `/prestamos/${u.id}` : '/pagos-fijos')">
                 <template #prepend>
                   <v-avatar :color="u.color" variant="tonal" size="38"><v-icon :icon="u.icon" size="18" /></v-avatar>
                 </template>

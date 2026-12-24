@@ -8,7 +8,7 @@
 
     <v-tabs v-model="tab" color="primary" class="mb-4" show-arrows>
       <v-tab value="listas" prepend-icon="mdi-format-list-checks">Listas</v-tab>
-      <v-tab value="productos" prepend-icon="mdi-basket">Productos</v-tab>
+      <v-tab value="productos" prepend-icon="mdi-basket">Mis productos</v-tab>
       <v-tab value="marcas" prepend-icon="mdi-tag-multiple-outline">Guía de marcas</v-tab>
       <v-tab value="tiendas" prepend-icon="mdi-storefront-outline">Tiendas</v-tab>
       <v-tab value="analisis" prepend-icon="mdi-chart-line-variant">Análisis</v-tab>
@@ -17,10 +17,12 @@
     <v-window v-model="tab">
       <!-- ========== LISTAS ========== -->
       <v-window-item value="listas">
-        <v-alert v-if="!products.length && loaded" type="info" variant="tonal" class="mb-4">
-          Empieza por tu catálogo: en <a href="#" @click.prevent="tab = 'productos'">Productos</a> puedes cargar una lista sugerida
-          de canasta básica, lavandería, limpieza e higiene, y marcar cuáles son tus básicos de cada quincena.
-        </v-alert>
+        <!-- Cómo funciona -->
+        <GuideSteps v-if="showGuide" title="Así funciona tu súper" :steps="guide" @hide="setGuide(false)" />
+        <div v-else class="d-flex mb-2">
+          <v-spacer /><v-btn size="small" variant="text" prepend-icon="mdi-help-circle-outline" @click="setGuide(true)">¿Cómo funciona?</v-btn>
+        </div>
+
         <v-card v-if="budget" class="pa-4 mb-4">
           <div class="d-flex align-center text-body-2 mb-1">
             <v-icon icon="mdi-cart" class="mr-2" />Presupuesto de Supermercado del mes
@@ -28,42 +30,57 @@
           </div>
           <v-progress-linear :model-value="Math.min(100, (budget.spent / budget.amount) * 100)" :color="budget.remaining < 0 ? 'error' : budget.spent / budget.amount > 0.8 ? 'warning' : 'success'" height="8" rounded />
         </v-card>
+
+        <!-- Compra en curso -->
+        <template v-if="openLists.length">
+          <div class="stat-label mb-2">{{ openLists.length > 1 ? 'Compras en curso' : 'Tu compra en curso' }}</div>
+          <v-card v-for="l in openLists" :key="l.id" class="pa-4 mb-4" variant="outlined" color="primary" :to="`/super/lista/${l.id}`">
+            <div class="d-flex align-center flex-wrap ga-3">
+              <v-avatar color="primary" variant="tonal" size="44"><v-icon icon="mdi-cart-outline" /></v-avatar>
+              <div class="flex-grow-1">
+                <div class="font-weight-medium text-high-emphasis">{{ l.name }}</div>
+                <div class="text-caption text-medium-emphasis">{{ date(l.date) }} · {{ openStage(l).label }}</div>
+              </div>
+              <div class="text-end text-high-emphasis">
+                <div class="money text-h6">{{ money(l.totals.checked ? l.totals.in_cart : l.totals.estimated) }}</div>
+                <div class="text-caption text-medium-emphasis">{{ l.totals.checked ? `en el carrito · ${l.totals.checked}/${l.totals.items}` : `aprox. · ${l.totals.items} producto(s)` }}</div>
+              </div>
+              <v-btn color="primary" variant="flat" :prepend-icon="openStage(l).icon">{{ openStage(l).cta }}</v-btn>
+            </div>
+            <v-progress-linear v-if="l.totals.checked" :model-value="(l.totals.checked / l.totals.items) * 100" color="success" height="6" rounded class="mt-3" />
+          </v-card>
+        </template>
+
+        <!-- Compras anteriores -->
+        <div v-if="closedLists.length" class="stat-label mb-2">Compras anteriores</div>
         <v-row>
-          <v-col v-for="l in lists" :key="l.id" cols="12" md="6" xl="4">
-            <v-card class="pa-4 h-100" :to="`/super/lista/${l.id}`" :variant="l.status === 'abierta' ? 'outlined' : 'elevated'" :color="l.status === 'abierta' ? 'primary' : undefined">
+          <v-col v-for="l in closedLists" :key="l.id" cols="12" md="6" xl="4">
+            <v-card class="pa-4 h-100" :to="`/super/lista/${l.id}`">
               <div class="d-flex align-start">
-                <v-avatar :color="l.status === 'abierta' ? 'primary' : 'success'" variant="tonal" size="40" class="mr-3">
-                  <v-icon :icon="l.status === 'abierta' ? 'mdi-cart-outline' : 'mdi-cart-check'" />
-                </v-avatar>
+                <v-avatar color="success" variant="tonal" size="40" class="mr-3"><v-icon icon="mdi-cart-check" /></v-avatar>
                 <div class="flex-grow-1">
                   <div class="font-weight-medium text-high-emphasis">{{ l.name }}</div>
                   <div class="text-caption text-medium-emphasis">{{ date(l.date) }}<span v-if="l.stores.length"> · {{ l.stores.join(', ') }}</span></div>
                 </div>
-                <v-chip :color="l.status === 'abierta' ? 'primary' : 'success'" size="small" variant="tonal">{{ l.status === 'abierta' ? 'En curso' : 'Cerrada' }}</v-chip>
               </div>
               <v-row dense class="mt-3 text-high-emphasis">
-                <v-col cols="4"><div class="stat-label">Estimado</div><div class="money">{{ money(l.totals.estimated) }}</div></v-col>
-                <v-col cols="4"><div class="stat-label">{{ l.status === 'abierta' ? 'En carrito' : 'Real' }}</div>
-                  <div class="money font-weight-medium">{{ money(l.status === 'abierta' ? l.totals.in_cart : l.totals.real) }}</div></v-col>
-                <v-col cols="4"><div class="stat-label">{{ l.status === 'abierta' ? 'Avance' : 'Diferencia' }}</div>
-                  <div v-if="l.status === 'abierta'">{{ l.totals.checked }}/{{ l.totals.items }}</div>
-                  <div v-else :class="listDiff(l) > 2 ? 'text-error' : listDiff(l) < -2 ? 'text-success' : ''">
+                <v-col cols="4"><div class="stat-label">Estimabas</div><div class="money">{{ money(l.totals.estimated) }}</div></v-col>
+                <v-col cols="4"><div class="stat-label">Gastaste</div><div class="money font-weight-medium">{{ money(l.totals.real) }}</div></v-col>
+                <v-col cols="4"><div class="stat-label">Diferencia</div>
+                  <div :class="listDiff(l) > 2 ? 'text-error' : listDiff(l) < -2 ? 'text-success' : ''">
                     {{ listDiff(l) === null ? '—' : `${listDiff(l) > 0 ? '+' : ''}${listDiff(l).toFixed(1)}%` }}</div></v-col>
               </v-row>
             </v-card>
           </v-col>
-          <v-col v-if="loaded && !lists.length" cols="12">
-            <v-card class="pa-8 text-center">
-              <v-icon icon="mdi-cart-outline" size="56" class="mb-2 text-medium-emphasis" />
-              <div class="text-h6 mb-1">Tu lista de la quincena</div>
-              <div class="text-body-2 text-medium-emphasis mb-4" style="max-width: 600px; margin: 0 auto">
-                Arma tu lista y ve cuánto te va a costar antes de salir. En la tienda palomeas y corriges solo los precios que cambiaron;
-                al cerrar, tus productos quedan con el precio actual y el ticket de cada tienda se registra como gasto.
-              </div>
-              <v-btn color="primary" variant="flat" prepend-icon="mdi-cart-plus" @click="newDialog = true">Crear mi primera lista</v-btn>
-            </v-card>
-          </v-col>
         </v-row>
+        <v-card v-if="loaded && !lists.length && products.length" class="pa-8 text-center">
+          <v-icon icon="mdi-cart-outline" size="56" class="mb-2 text-medium-emphasis" />
+          <div class="text-h6 mb-1">Tu primera lista</div>
+          <div class="text-body-2 text-medium-emphasis mb-4" style="max-width: 560px; margin: 0 auto">
+            Crea la lista de esta quincena: tus básicos ★ entran solos y ves cuánto te va a costar antes de salir.
+          </div>
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-cart-plus" @click="newDialog = true">Crear mi primera lista</v-btn>
+        </v-card>
       </v-window-item>
 
       <!-- ========== PRODUCTOS ========== -->
@@ -73,11 +90,26 @@
           <v-switch v-model="onlyBasics" color="primary" density="compact" hide-details inset label="Solo mis básicos" />
           <v-switch v-model="showInactive" color="primary" density="compact" hide-details inset label="Ver inactivos" />
           <v-spacer />
+          <v-menu v-model="householdMenu" :close-on-content-click="false" location="bottom end">
+            <template #activator="{ props }">
+              <v-btn v-bind="props" variant="tonal" prepend-icon="mdi-account-group">
+                {{ household ? `${household} persona${household === 1 ? '' : 's'} en casa` : '¿Cuántos viven en casa?' }}
+              </v-btn>
+            </template>
+            <v-card max-width="340" class="pa-4">
+              <div class="font-weight-medium mb-1">¿Cuántas personas viven en tu casa?</div>
+              <div class="text-caption text-medium-emphasis mb-3">Ajusto las cantidades de comida e higiene del catálogo sugerido. Lo de limpieza y lavandería no cambia.</div>
+              <div class="d-flex flex-wrap ga-2">
+                <v-btn v-for="n in 8" :key="n" size="small" :variant="household === n ? 'flat' : 'outlined'" :color="household === n ? 'primary' : undefined"
+                  :loading="savingHousehold === n" @click="setHousehold(n)">{{ n }}</v-btn>
+              </div>
+            </v-card>
+          </v-menu>
           <v-btn variant="tonal" prepend-icon="mdi-playlist-plus" :loading="seeding" @click="seed">Cargar catálogo sugerido</v-btn>
           <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="openProduct()">Agregar producto</v-btn>
         </div>
         <div class="text-caption text-medium-emphasis mb-3">
-          La <v-icon icon="mdi-star" size="14" color="amber" /> marca tus básicos: entran solos a cada lista nueva con la cantidad de la quincena.
+          La <v-icon icon="mdi-star" size="14" color="amber" /> marca tus básicos: entran a cada lista que se arma sola. "Cada cuánto" decide cuándo te toca lo demás (el detergente, cada mes; la sal, cada 4 meses).
           Semáforo: <v-icon icon="mdi-heart" size="14" color="success" /> recomendado · <v-icon icon="mdi-scale-balance" size="14" color="warning" /> con moderación ·
           <v-icon icon="mdi-alert-circle-outline" size="14" color="error" /> de vez en cuando (según la opción que elijas).
         </div>
@@ -93,7 +125,7 @@
           <v-table density="comfortable" hover>
             <thead>
               <tr>
-                <th style="width: 40px"></th><th>Producto</th><th class="d-none d-sm-table-cell">Por quincena</th>
+                <th style="width: 40px"></th><th>Producto</th><th class="d-none d-sm-table-cell">Cuánto · cada cuánto</th>
                 <th class="text-end">Último precio</th><th class="d-none d-md-table-cell">Más barato</th><th class="text-end d-none d-sm-table-cell">Cambio</th>
               </tr>
             </thead>
@@ -104,7 +136,7 @@
                   <div><v-icon v-if="HEALTH[p.health]" :icon="HEALTH[p.health].icon" :color="HEALTH[p.health].color" size="14" class="mr-1" :title="HEALTH[p.health].label" />{{ p.name }}</div>
                   <div class="text-caption text-medium-emphasis">{{ [p.presentation, p.brand].filter(Boolean).join(' · ') }}</div>
                 </td>
-                <td class="d-none d-sm-table-cell">{{ qtyText(p.default_qty, p.unit) }}</td>
+                <td class="d-none d-sm-table-cell">{{ qtyText(p.default_qty, p.unit) }}<div class="text-caption text-medium-emphasis">{{ frequencyText(p.every_fortnights) }}</div></td>
                 <td class="text-end" @click.stop>
                   <v-menu :close-on-content-click="false" location="bottom end" @update:model-value="(v) => v && startPrice(p)">
                     <template #activator="{ props }">
@@ -332,7 +364,7 @@
       </v-window-item>
     </v-window>
 
-    <NewListDialog v-model="newDialog" :suggested-name="suggestedName" :basics="basicsCount" :lists="lists" @created="(l) => router.push(`/super/lista/${l.id}`)" />
+    <NewListDialog v-model="newDialog" :suggested-name="suggestedName" :basics="basicsCount" :products="activeCount" :lists="lists" @household="onHousehold" @created="(l) => router.push(`/super/lista/${l.id}`)" />
     <ProductDialog v-model="productDialog" :product="editingProduct" :stores="stores" @saved="loadProducts" @deleted="loadProducts" @store-added="(s) => { stores.push(s); loadStores(); }" />
   </div>
 </template>
@@ -343,8 +375,9 @@ import { useRoute, useRouter } from 'vue-router';
 import api, { errorMessage, toast } from '@/api';
 import { useUiStore } from '@/stores/ui';
 import { PALETTE, date, money, monthLabel, shortDate } from '@/utils/format';
-import { AREAS, HEALTH, areaInfo, brandText, diffPct, estimatePrice, healthRank, normalize, qtyText, searchText, unitPrice } from '@/utils/super';
+import { AREAS, HEALTH, areaInfo, brandText, diffPct, estimatePrice, frequencyText, healthRank, normalize, qtyText, searchText, unitPrice } from '@/utils/super';
 import ChartView from '@/components/ChartView.vue';
+import GuideSteps from '@/components/GuideSteps.vue';
 import NewListDialog from '@/components/super/NewListDialog.vue';
 import ProductDialog from '@/components/super/ProductDialog.vue';
 import StoreSelect from '@/components/super/StoreSelect.vue';
@@ -370,6 +403,9 @@ const storeDialog = ref(false);
 const storeForm = ref({});
 const newStore = ref(null);
 const seeding = ref(false);
+const household = ref(null);
+const householdMenu = ref(false);
+const savingHousehold = ref(null);
 const search = ref('');
 const onlyBasics = ref(false);
 const showInactive = ref(false);
@@ -379,6 +415,43 @@ const priceForm = ref({ price: null, store_id: null });
 const savingPrice = ref(false);
 
 const storeName = (id) => stores.value.find((s) => s.id === id)?.name || 'Sin tienda';
+
+// ---- Guía de pasos ----
+const openLists = computed(() => lists.value.filter((l) => l.status !== 'cerrada'));
+const closedLists = computed(() => lists.value.filter((l) => l.status === 'cerrada'));
+const guidePref = ref(localStorage.getItem('super-guide'));
+const showGuide = computed(() => (guidePref.value === null ? !closedLists.value.length : guidePref.value === '1'));
+function setGuide(v) {
+  guidePref.value = v ? '1' : '0';
+  localStorage.setItem('super-guide', guidePref.value);
+}
+const guide = computed(() => {
+  const n = products.value.filter((p) => p.is_active).length;
+  const open = openLists.value[0];
+  const shopping = lists.value.some((l) => l.totals.checked > 0 || l.status === 'cerrada');
+  return [
+    { title: 'Tu catálogo', text: 'Lo que compras normalmente, con su precio y cada cuánto lo compras. Marca con ★ tus básicos.',
+      done: n > 0 && basicsCount.value > 0, status: n ? `${n} productos · ${basicsCount.value} básicos ★` : '',
+      action: n ? () => { tab.value = 'productos'; } : seed, actionLabel: n ? 'Marcar mis básicos' : 'Cargar catálogo sugerido', loading: seeding.value },
+    { title: 'Arma tu lista', text: 'Se arma sola con tus básicos y lo que ya te toca; tú solo ajustas. Ves el costo aproximado y la compartes por WhatsApp.',
+      done: lists.value.length > 0, status: lists.value.length ? 'Lista creada' : '',
+      action: open ? () => router.push(`/super/lista/${open.id}`) : () => { newDialog.value = true; }, actionLabel: open ? 'Seguir con mi lista' : 'Crear mi lista' },
+    { title: 'En la tienda', text: 'Palomea lo que echas al carrito y corrige el precio si cambió. Ves cuánto llevas.',
+      done: shopping, status: shopping ? 'Ya lo usaste' : '',
+      action: open ? () => router.push(`/super/lista/${open.id}`) : null, actionLabel: 'Ir a mi lista' },
+    { title: 'Cierra la compra', text: 'Escribe el total de cada ticket: se registra el gasto y tus precios quedan actualizados para la próxima.',
+      done: closedLists.value.length > 0, status: closedLists.value.length ? `${closedLists.value.length} compra(s) cerrada(s)` : '',
+      action: open ? () => router.push(`/super/lista/${open.id}`) : null, actionLabel: 'Ir a mi lista' },
+  ];
+});
+/** En qué va una compra abierta, para el botón de la tarjeta. */
+function openStage(l) {
+  if (!l.totals.items) return { label: 'lista vacía', cta: 'Armar mi lista', icon: 'mdi-basket-plus' };
+  if (!l.totals.checked) return { label: 'lista para ir a comprar', cta: 'Continuar', icon: 'mdi-arrow-right' };
+  if (l.totals.checked < l.totals.items) return { label: 'comprando', cta: 'Seguir comprando', icon: 'mdi-cart-check' };
+  return { label: 'todo en el carrito', cta: 'Cerrar compra', icon: 'mdi-cart-check' };
+}
+const activeCount = computed(() => products.value.filter((p) => p.is_active).length);
 const basicsCount = computed(() => products.value.filter((p) => p.is_basic && p.is_active).length);
 const listDiff = (l) => diffPct(l.totals.real, l.totals.estimated);
 const winsOf = (id) => an.value?.wins_by_store.find((w) => w.store_id === id)?.cheapest_in || 0;
@@ -418,10 +491,27 @@ async function toggleBasic(p) {
     toast(errorMessage(e), 'error');
   }
 }
+function onHousehold(data) {
+  household.value = data.household_size;
+  products.value = data.products;
+}
+async function setHousehold(n) {
+  savingHousehold.value = n;
+  try {
+    const { data } = await api.post('/products/household', { size: n, rescale: true });
+    onHousehold(data);
+    householdMenu.value = false;
+    toast(data.changed ? `Listo: ajusté la cantidad de ${data.changed} productos para ${n} persona${n === 1 ? '' : 's'}` : 'Guardado');
+  } catch (e) {
+    toast(errorMessage(e), 'error');
+  } finally {
+    savingHousehold.value = null;
+  }
+}
 async function seed() {
   seeding.value = true;
   try {
-    const { data } = await api.post('/products/seed');
+    const { data } = await api.post('/products/seed', household.value ? { household_size: household.value } : {});
     products.value = data.products;
     toast(data.added ? `Se agregaron ${data.added} productos con precio aproximado. Marca con ★ tus básicos y ajusta cantidades.` : 'Ya tenías todos los productos sugeridos');
   } catch (e) {
@@ -563,7 +653,7 @@ watch(tab, (v) => {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadLists(), loadProducts(), loadStores()]);
+    await Promise.all([loadLists(), loadProducts(), loadStores(), api.get('/me').then(({ data }) => { household.value = data.household_size ?? null; })]);
     if (tab.value === 'analisis' || tab.value === 'tiendas') loadAnalysis();
   } catch (e) {
     toast(errorMessage(e), 'error');

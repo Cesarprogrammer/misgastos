@@ -17,8 +17,8 @@
           <v-btn value="store" prepend-icon="mdi-storefront-outline">Tienda</v-btn>
         </v-btn-toggle>
         <v-switch v-model="prices" color="primary" density="compact" hide-details inset label="Incluir precios estimados y total" />
-        <v-switch v-if="list.status === 'abierta' && list.totals.checked" v-model="includeChecked" color="primary" density="compact" hide-details inset
-          :label="`Incluir lo que ya está en el carrito (${list.totals.checked})`" />
+        <v-switch v-if="list.totals.checked && list.totals.checked < list.totals.items" v-model="onlyChecked" color="primary" density="compact" hide-details inset
+          :label="`Solo los que palomeaste (${list.totals.checked} de ${list.totals.items})`" />
 
         <v-row dense class="mt-3">
           <v-col v-if="canShareFile" cols="12">
@@ -71,11 +71,13 @@ const { mobile } = useDisplay();
 
 const groupBy = ref(localStorage.getItem('super-share-group') || props.defaultGroup);
 const prices = ref(localStorage.getItem('super-share-prices') !== '0');
-const includeChecked = ref(false);
+const onlyChecked = ref(false);
 watch(groupBy, (v) => localStorage.setItem('super-share-group', v));
 watch(prices, (v) => localStorage.setItem('super-share-prices', v ? '1' : '0'));
+// Si palomeaste algunos, por defecto solo salen esos.
+watch(open, (v) => { if (v && props.list) onlyChecked.value = props.list.totals.checked > 0 && props.list.totals.checked < props.list.totals.items; }, { immediate: true });
 
-const opts = computed(() => ({ groupBy: groupBy.value, prices: prices.value, includeChecked: includeChecked.value }));
+const opts = computed(() => ({ groupBy: groupBy.value, prices: prices.value, onlyChecked: onlyChecked.value }));
 const count = computed(() => (props.list ? shareGroups(props.list, props.stores, opts.value).reduce((n, g) => n + g.items.length, 0) : 0));
 const text = computed(() => (props.list ? listText(props.list, props.stores, opts.value) : ''));
 

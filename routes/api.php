@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountCheckController;
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AnnualEventController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Api\CreditCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeductionController;
 use App\Http\Controllers\Api\FortnightController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\HomeProjectController;
 use App\Http\Controllers\Api\HomeWealthController;
@@ -18,6 +20,7 @@ use App\Http\Controllers\Api\LoanController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\RecurringPaymentController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\RetirementController;
 use App\Http\Controllers\Api\SavingsGoalController;
 use App\Http\Controllers\Api\ShoppingListController;
 use App\Http\Controllers\Api\TransactionController;
@@ -40,12 +43,53 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Plan de la quincena e ingresos fijos
     Route::get('/fortnight', [FortnightController::class, 'index']);
+    Route::post('/fortnight/adjustments', [FortnightController::class, 'adjust']);
+    Route::post('/fortnight/adjustments/reset', [FortnightController::class, 'resetAdjustment']);
+    Route::post('/fortnight-items', [FortnightController::class, 'storeItem']);
+    Route::put('/fortnight-items/{item}', [FortnightController::class, 'updateItem']);
+    Route::delete('/fortnight-items/{item}', [FortnightController::class, 'destroyItem']);
+    Route::post('/fortnight-items/{item}/complete', [FortnightController::class, 'completeItem']);
     Route::get('/income-sources', [FortnightController::class, 'sources']);
     Route::post('/income-sources', [FortnightController::class, 'store']);
     Route::put('/income-sources/{incomeSource}', [FortnightController::class, 'update']);
     Route::delete('/income-sources/{incomeSource}', [FortnightController::class, 'destroy']);
     Route::post('/income-sources/{incomeSource}/received', [FortnightController::class, 'received']);
     Route::post('/income-sources/{incomeSource}/skip', [FortnightController::class, 'skip']);
+
+    // Eventos del año (aguinaldo, Navidad, regreso a clases...)
+    Route::get('/events', [AnnualEventController::class, 'index']);
+    Route::get('/events/windfall', [AnnualEventController::class, 'windfall']);
+    Route::post('/events/templates', [AnnualEventController::class, 'fromTemplates']);
+    Route::post('/events', [AnnualEventController::class, 'store']);
+    Route::put('/events/{event}', [AnnualEventController::class, 'update']);
+    Route::delete('/events/{event}', [AnnualEventController::class, 'destroy']);
+    Route::post('/events/{event}/savings', [AnnualEventController::class, 'save']);
+    Route::post('/events/{event}/complete', [AnnualEventController::class, 'complete']);
+    Route::delete('/event-savings/{saving}', [AnnualEventController::class, 'destroySaving']);
+
+    // Mi salud (solo lo que cuesta)
+    Route::get('/health', [HealthController::class, 'index']);
+    Route::post('/health/expenses', [HealthController::class, 'storeExpense']);
+    Route::put('/health/expenses/{expense}', [HealthController::class, 'updateExpense']);
+    Route::delete('/health/expenses/{expense}', [HealthController::class, 'destroyExpense']);
+    Route::post('/health/people', [HealthController::class, 'storePerson']);
+    Route::put('/health/people/{person}', [HealthController::class, 'updatePerson']);
+    Route::delete('/health/people/{person}', [HealthController::class, 'destroyPerson']);
+    Route::post('/health/policies', [HealthController::class, 'storePolicy']);
+    Route::put('/health/policies/{policy}', [HealthController::class, 'updatePolicy']);
+    Route::delete('/health/policies/{policy}', [HealthController::class, 'destroyPolicy']);
+    Route::post('/health/checkups', [HealthController::class, 'storeCheckup']);
+    Route::put('/health/checkups/{checkup}', [HealthController::class, 'updateCheckup']);
+    Route::delete('/health/checkups/{checkup}', [HealthController::class, 'destroyCheckup']);
+
+    // Mi retiro (Afore, Ley 97)
+    Route::get('/retirement', [RetirementController::class, 'index']);
+    Route::put('/retirement/profile', [RetirementController::class, 'saveProfile']);
+    Route::put('/retirement/balance', [RetirementController::class, 'updateBalance']);
+    Route::delete('/retirement/snapshots/{id}', [RetirementController::class, 'destroySnapshot']);
+    Route::post('/retirement/contributions', [RetirementController::class, 'storeContribution']);
+    Route::put('/retirement/contributions/{contribution}', [RetirementController::class, 'updateContribution']);
+    Route::delete('/retirement/contributions/{contribution}', [RetirementController::class, 'destroyContribution']);
 
     // Deducibles (declaración anual)
     Route::get('/deductions', [DeductionController::class, 'index']);
@@ -98,6 +142,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/vehicles/{vehicle}/documents', [VehicleLogController::class, 'storeDocument']);
     Route::put('/vehicle-documents/{document}', [VehicleLogController::class, 'updateDocument']);
     Route::delete('/vehicle-documents/{document}', [VehicleLogController::class, 'destroyDocument']);
+    Route::post('/vehicle-documents/{document}/file', [VehicleLogController::class, 'uploadDocumentFile']);
+    Route::get('/vehicle-documents/{document}/file', [VehicleLogController::class, 'documentFile']);
+    Route::delete('/vehicle-documents/{document}/file', [VehicleLogController::class, 'destroyDocumentFile']);
     Route::post('/vehicles/{vehicle}/tires', [VehicleLogController::class, 'storeTire']);
     Route::post('/vehicles/{vehicle}/tires/rotate', [VehicleLogController::class, 'rotateTires']);
     Route::put('/vehicle-tires/{tire}', [VehicleLogController::class, 'updateTire']);
@@ -124,6 +171,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/homes/{home}/documents', [HomeLogController::class, 'storeDocument']);
     Route::put('/home-documents/{document}', [HomeLogController::class, 'updateDocument']);
     Route::delete('/home-documents/{document}', [HomeLogController::class, 'destroyDocument']);
+    Route::post('/home-documents/{document}/file', [HomeLogController::class, 'uploadDocumentFile']);
+    Route::get('/home-documents/{document}/file', [HomeLogController::class, 'documentFile']);
+    Route::delete('/home-documents/{document}/file', [HomeLogController::class, 'destroyDocumentFile']);
     // Mi casa · patrimonio
     Route::post('/homes/{home}/valuations', [HomeWealthController::class, 'storeValuation']);
     Route::put('/home-valuations/{valuation}', [HomeWealthController::class, 'updateValuation']);
@@ -155,10 +205,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/stores/{store}', [ProductController::class, 'updateStore']);
     Route::delete('/stores/{store}', [ProductController::class, 'destroyStore']);
     Route::post('/products/seed', [ProductController::class, 'seed']);
+    Route::post('/products/household', [ProductController::class, 'household']);
     Route::post('/products/{product}/prices', [ProductController::class, 'addPriceRecord']);
     Route::delete('/product-prices/{price}', [ProductController::class, 'destroyPrice']);
     Route::apiResource('products', ProductController::class);
     Route::get('/shopping/analysis', [ShoppingListController::class, 'analysis']);
+    Route::get('/shopping-lists/suggest', [ShoppingListController::class, 'suggest']);
     Route::post('/shopping-lists/{shoppingList}/items', [ShoppingListController::class, 'addItem']);
     Route::patch('/shopping-list-items/{item}', [ShoppingListController::class, 'updateItem']);
     Route::delete('/shopping-list-items/{item}', [ShoppingListController::class, 'destroyItem']);

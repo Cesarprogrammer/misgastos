@@ -54,6 +54,7 @@ class VehicleController extends Controller
             $vehicle->services()->each(fn ($s) => $s->delete()); // sus conceptos se borran en cascada
             $vehicle->fuelLogs()->delete();
             $vehicle->tires()->delete();
+            \App\Models\VehicleDocument::deleteFilesOf($vehicle->documents());
             $vehicle->documents()->delete();
             $vehicle->maintenanceItems()->delete();
             $vehicle->delete();

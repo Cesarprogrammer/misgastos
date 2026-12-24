@@ -9,11 +9,12 @@ use Illuminate\Support\Collection;
 
 class Product extends Model
 {
-    protected $fillable = ['name', 'presentation', 'brand', 'area', 'unit', 'default_qty', 'is_basic', 'is_active', 'notes'];
+    protected $fillable = ['name', 'presentation', 'brand', 'area', 'unit', 'default_qty', 'every_fortnights', 'is_basic', 'is_active', 'notes'];
 
     protected $casts = [
         'default_qty' => 'float',
         'is_basic' => 'boolean',
+        'every_fortnights' => 'integer',
         'is_active' => 'boolean',
     ];
 
@@ -89,6 +90,7 @@ class Product extends Model
         ['Servilletas', '250 piezas', 'higiene', 'pza', 1, false, 30],
         ['Jabón de tocador', '3 piezas', 'higiene', 'pza', 1, false, 45],
         ['Shampoo', '750 ml', 'higiene', 'pza', 1, false, 90],
+        ['Gel para cabello', '250 g', 'higiene', 'pza', 1, false, 45],
         ['Pasta de dientes', '100 ml', 'higiene', 'pza', 1, false, 40],
         ['Desodorante', '1 pieza', 'higiene', 'pza', 1, false, 65],
         ['Toallas femeninas', '10 piezas', 'higiene', 'pza', 1, false, 45],
@@ -104,6 +106,34 @@ class Product extends Model
         ['Papaya', 'kg', 'frutas', 'kg', 1, false, 35],
         ['Agua mineral', '2 L', 'bebidas', 'pza', 2, false, 30],
     ];
+
+    /** Cada cuántas quincenas se compra normalmente (lo que no está aquí, cada quincena). */
+    public const EVERY = [
+        'Aceite' => 2, 'Azúcar' => 2, 'Sal' => 8, 'Café' => 2, 'Avena' => 2, 'Consomé de pollo' => 4, 'Mayonesa' => 2,
+        'Chiles en lata' => 2, 'Mantequilla' => 2, 'Lentejas' => 2,
+        'Detergente en polvo' => 2, 'Detergente líquido' => 2, 'Detergente en cápsulas' => 2, 'Detergente para ropa delicada' => 4,
+        'Suavizante de telas' => 2, 'Quitamanchas' => 4, 'Blanqueador para ropa de color' => 4, 'Cloro' => 2, 'Jabón de barra para ropa' => 2,
+        'Aromatizante para ropa' => 4, 'Almidón para planchar' => 6,
+        'Lavatrastes' => 2, 'Limpiador multiusos' => 2, 'Desengrasante' => 4, 'Esponjas / fibras' => 2,
+        'Servilletas' => 2, 'Jabón de tocador' => 2, 'Shampoo' => 4, 'Gel para cabello' => 4, 'Pasta de dientes' => 2, 'Desodorante' => 4, 'Toallas femeninas' => 2,
+    ];
+
+    /** Frecuencias que se pueden elegir (en quincenas). */
+    public const FREQUENCIES = [1, 2, 3, 4, 6, 8];
+
+    /** Las cantidades del catálogo sugerido están pensadas para una casa de 3 personas. */
+    public const BASE_HOUSEHOLD = 3;
+
+    /** Pasillos cuya cantidad depende de cuántos viven en casa (lavandería y limpieza, no tanto). */
+    public const PER_PERSON_AREAS = ['panaderia', 'despensa', 'lacteos', 'carnes', 'frutas', 'bebidas', 'higiene'];
+
+    /** Cantidad por quincena de un producto sugerido para una casa de $size personas. */
+    public static function scaledQty(float $base, string $area, string $unit, ?int $size): float
+    {
+        if (! $size || ! in_array($area, self::PER_PERSON_AREAS, true)) return $base;
+        $q = $base * $size / self::BASE_HOUSEHOLD;
+        return $unit === 'pza' ? max(1, round($q)) : max(0.25, round($q * 4) / 4);
+    }
 
     public function prices() { return $this->hasMany(ProductPrice::class)->orderByDesc('date')->orderByDesc('id'); }
 

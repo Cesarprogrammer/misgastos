@@ -101,7 +101,7 @@ class TransactionController extends Controller
         DB::transaction(function () use ($transaction, $loanPayment) {
             $loanPayment?->update(['paid_at' => null, 'transaction_id' => null]);
             // Si venía de Mi auto, Mi casa o el Súper, el registro se conserva sin el gasto ligado.
-            foreach (['vehicle_services', 'vehicle_fuel_logs', 'vehicle_documents', 'home_services', 'home_utility_bills', 'home_documents', 'home_project_expenses', 'shopping_list_tickets'] as $table) {
+            foreach (['vehicle_services', 'vehicle_fuel_logs', 'vehicle_documents', 'home_services', 'home_utility_bills', 'home_documents', 'home_project_expenses', 'shopping_list_tickets', 'annual_event_logs', 'health_expenses', 'retirement_contributions', 'fortnight_items'] as $table) {
                 DB::table($table)->where('transaction_id', $transaction->id)->update(['transaction_id' => null]);
             }
             $transaction->delete();

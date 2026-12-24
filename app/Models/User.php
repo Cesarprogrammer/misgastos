@@ -31,7 +31,25 @@ class User extends Authenticatable
     public function products() { return $this->hasMany(Product::class); }
     public function shoppingLists() { return $this->hasMany(ShoppingList::class); }
     public function incomeSources() { return $this->hasMany(IncomeSource::class); }
+
+    public function fortnightItems()
+    {
+        return $this->hasMany(FortnightItem::class);
+    }
+
+    public function fortnightAdjustments()
+    {
+        return $this->hasMany(FortnightAdjustment::class);
+    }
     public function taxDeductions() { return $this->hasMany(TaxDeduction::class); }
+    public function annualEvents() { return $this->hasMany(AnnualEvent::class); }
+    public function healthPeople() { return $this->hasMany(HealthPerson::class); }
+    public function healthPolicies() { return $this->hasMany(HealthPolicy::class); }
+    public function healthCheckups() { return $this->hasMany(HealthCheckup::class); }
+    public function healthExpenses() { return $this->hasMany(HealthExpense::class); }
+    public function retirementProfile() { return $this->hasOne(RetirementProfile::class); }
+    public function retirementSnapshots() { return $this->hasMany(RetirementSnapshot::class); }
+    public function retirementContributions() { return $this->hasMany(RetirementContribution::class); }
 
     /** Crea las categorías y una cuenta de efectivo iniciales. */
     public function seedDefaults(): void

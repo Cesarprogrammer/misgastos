@@ -128,7 +128,7 @@
             <v-list-item-subtitle>
               {{ e.date ? date(e.date) : 'Sin fecha' }} · {{ deductibleType(e.type)?.title }}
               <span v-if="e.paid_with"> · {{ e.paid_with }}</span>
-              <span v-if="e.source === 'manual'"> · captura manual</span>
+              <span v-if="e.source === 'manual'"> · captura manual</span><span v-if="e.source === 'afore'"> · Mi retiro</span>
             </v-list-item-subtitle>
             <template #append>
               <div class="d-flex align-center" style="gap: 6px">
@@ -139,11 +139,12 @@
                 <v-menu>
                   <template #activator="{ props }"><v-btn v-bind="props" icon="mdi-dots-vertical" variant="text" size="small" /></template>
                   <v-list density="compact">
-                    <v-list-item v-if="e.problems.includes('sin_factura')" prepend-icon="mdi-file-check" title="Ya tengo la factura" @click="setInvoice(e, true)" />
-                    <v-list-item v-else-if="e.has_invoice" prepend-icon="mdi-file-remove" title="Marcar sin factura" @click="setInvoice(e, false)" />
+                    <v-list-item v-if="e.source !== 'afore' && e.problems.includes('sin_factura')" prepend-icon="mdi-file-check" title="Ya tengo la factura" @click="setInvoice(e, true)" />
+                    <v-list-item v-else-if="e.source !== 'afore' && e.has_invoice" prepend-icon="mdi-file-remove" title="Marcar sin factura" @click="setInvoice(e, false)" />
                     <v-list-item v-if="e.source === 'manual'" prepend-icon="mdi-pencil" title="Editar" @click="editManual(e)" />
                     <v-list-item v-if="e.source === 'manual'" prepend-icon="mdi-delete" title="Eliminar" base-color="error" @click="removeManual(e)" />
-                    <v-list-item v-else prepend-icon="mdi-close" title="No es deducible" @click="markEntry(e, 'ninguno', false)" />
+                    <v-list-item v-else-if="e.source === 'movimiento'" prepend-icon="mdi-close" title="No es deducible" @click="markEntry(e, 'ninguno', false)" />
+                    <v-list-item v-else prepend-icon="mdi-account-clock" title="Ver en Mi retiro" to="/retiro" />
                   </v-list>
                 </v-menu>
               </div>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\HasAttachment;
 use App\Http\Controllers\Concerns\LinksExpense;
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
@@ -23,7 +24,7 @@ use Illuminate\Validation\Rule;
  */
 class VehicleLogController extends Controller
 {
-    use LinksExpense;
+    use HasAttachment, LinksExpense;
 
     // ---- Servicios ----
 
@@ -216,7 +217,29 @@ class VehicleLogController extends Controller
             $this->syncVehicleExpense($request, $document, $pay, (float) ($data['cost'] ?? 0), $date, $data['name'].' · '.$vehicle->name);
         });
 
-        return $this->vehicleDetail($vehicle);
+        return $this->vehicleDetail($vehicle) + ['saved_id' => $document->id];
+    }
+
+    // ---- Archivo del documento ----
+
+    public function uploadDocumentFile(Request $request, VehicleDocument $document)
+    {
+        $this->authorizeOwner($document);
+        $this->attachFile($request, $document, 'documentos/auto');
+        return $this->vehicleDetail($document->vehicle);
+    }
+
+    public function documentFile(VehicleDocument $document)
+    {
+        $this->authorizeOwner($document);
+        return $this->attachmentResponse($document);
+    }
+
+    public function destroyDocumentFile(VehicleDocument $document)
+    {
+        $this->authorizeOwner($document);
+        $this->detachFile($document);
+        return $this->vehicleDetail($document->vehicle);
     }
 
     // ---- Llantas ----

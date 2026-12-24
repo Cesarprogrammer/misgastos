@@ -10,7 +10,17 @@
         <v-chip v-for="a in areasWithProducts" :key="a.value" :value="a.value" size="small" filter :prepend-icon="a.icon">{{ a.title }}</v-chip>
       </v-chip-group>
     </div>
+    <div class="px-4 pb-1 text-caption text-medium-emphasis">
+      <v-icon icon="mdi-plus-circle-outline" size="14" /> agrega con tu marca y tamaño de siempre ·
+      toca el nombre para elegir otra marca o tamaño
+    </div>
     <div class="picker-scroll">
+      <v-list v-if="customName" density="compact" class="py-0">
+        <v-list-item class="py-2" base-color="primary" prepend-icon="mdi-plus-box-outline" @click="addCustom">
+          <v-list-item-title>Agregar “{{ customName }}” a mi lista</v-list-item-title>
+          <v-list-item-subtitle>{{ groups.length ? 'Si no es ninguno de abajo' : 'No está en tu catálogo' }}: se agrega como producto nuevo</v-list-item-subtitle>
+        </v-list-item>
+      </v-list>
       <template v-for="g in groups" :key="g.area">
         <div class="d-flex align-center px-4 pt-3 pb-1 text-caption font-weight-medium text-medium-emphasis">
           <v-icon :icon="g.icon" :color="g.color" size="16" class="mr-2" />{{ g.title.toUpperCase() }}
@@ -44,7 +54,7 @@
         </v-list>
       </template>
       <div v-if="!groups.length" class="pa-6 text-center text-medium-emphasis text-body-2">
-        No encontré productos. Escríbelo en “Agregar producto” para sumarlo a tu lista.
+        No hay productos en tu catálogo. Escribe arriba lo que necesitas para agregarlo.
       </div>
     </div>
   </v-card>
@@ -60,7 +70,7 @@ const props = defineProps({
   products: { type: Array, default: () => [] },
   items: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['add', 'qty', 'remove', 'open']);
+const emit = defineEmits(['add', 'qty', 'remove', 'open', 'custom']);
 
 const search = ref('');
 const area = ref('todas');
@@ -86,6 +96,17 @@ const groups = computed(() => {
     .map(([key, a]) => ({ area: key, ...a, items: list.filter((p) => p.area === key).sort(sort) }))
     .filter((g) => g.items.length);
 });
+
+/** Lo que escribiste, si no es exactamente un producto del catálogo. */
+const customName = computed(() => {
+  const q = (search.value || '').trim();
+  if (q.length < 2) return '';
+  return active.value.some((p) => normalize(p.name) === normalize(q)) ? '' : q.charAt(0).toUpperCase() + q.slice(1);
+});
+function addCustom() {
+  emit('custom', customName.value);
+  search.value = '';
+}
 
 function step(p, dir) {
   const item = inList(p);

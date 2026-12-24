@@ -221,6 +221,7 @@
                 <v-btn v-if="d.expiry_date && d.status !== 'vigente'" size="small" variant="tonal" color="primary" prepend-icon="mdi-autorenew" @click="renewDoc(d)">
                   {{ ['predial', 'agua_anual', 'mantenimiento'].includes(d.type) ? 'Siguiente periodo' : 'Renovar' }}
                 </v-btn>
+                <v-btn v-if="d.file_name" size="small" variant="tonal" color="primary" :prepend-icon="d.file_mime === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image'" @click="viewDocFile(d)">Ver</v-btn>
                 <v-btn size="small" variant="text" prepend-icon="mdi-pencil" @click="openDoc(d)">Editar</v-btn>
                 <v-btn size="small" variant="text" prepend-icon="mdi-delete" @click="removeRecord(`/home-documents/${d.id}`, 'el registro', d.transaction_id)">Eliminar</v-btn>
               </div>
@@ -348,6 +349,7 @@ import api, { errorMessage, toast } from '@/api';
 import { useCatalogStore } from '@/stores/catalogs';
 import { useUiStore } from '@/stores/ui';
 import { date, daysUntil, monthLabel, money, today } from '@/utils/format';
+import { openFile } from '@/utils/files';
 import { AREAS, OWNERSHIP, equipmentInfo, homeDocInfo, homeDueText, monthsText, tradeInfo } from '@/utils/home';
 import { DOC_STATUS, PLAN_STATUS } from '@/utils/vehicle';
 import ChartView from '@/components/ChartView.vue';
@@ -493,4 +495,8 @@ onMounted(() => {
   load();
   loadProviders();
 });
+
+async function viewDocFile(d) {
+  try { await openFile(`/home-documents/${d.id}/file`, d.file_name); } catch (e) { toast(errorMessage(e), 'error'); }
+}
 </script>
